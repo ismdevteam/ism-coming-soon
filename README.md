@@ -15,7 +15,8 @@ Frame-accurate synchronized video & animation across unlimited screens - like a 
 - Embedded base64 logo - everything lives in one `index.html`, no external assets
 - Neon "COMING SOON" overlay linking to [ism-coming-soon](https://github.com/ismdevteam/ism-coming-soon)
 - Automatic footer showing the current domain (or `#domain` override when embedded) and year
-- 3-layer film composition (soft Matrix rain, mesh-warped water-drop ISM logos with blue trails, slow letterbox bars, zooming titles with exponential defocus), UTC-synced 1-minute loop (via [World Time API by Time.Now](https://time.now)) with lookahead scheduling and dual SMPTE timecode readouts and 56s auto-reload
+- 3-layer film composition (soft Matrix rain, mesh-warped water-drop ISM logos with blue trails, slow letterbox bars, zooming single-line titles with exponential defocus staggered across title and domain footer), UTC-synced 1-minute loop (via [World Time API by Time.Now](https://time.now)) with lookahead scheduling and dual SMPTE timecode readouts and 56s auto-reload
+- Deterministic UTC-minute seeded rain (Matrix streams and ISM water drops use the UTC loop start as seed, so every screen shows the same drop pattern regardless of refresh rate or mid-minute join)
 - YouTube-style fullscreen toggle button (bottom-right corner) or F key on desktop; gracefully hides where unsupported
 - Pure HTML/CSS/JavaScript - no dependencies, no build step
 - Responsive: adapts to window size

@@ -48,7 +48,7 @@
     pointer-events: none;
     text-shadow: 0 0 12px #0f0, 0 0 32px #0a0;
     visibility: hidden;
-    will-change: transform, filter, opacity;
+    will-change: transform, opacity;
   }
   #countdown {
     display: none;
@@ -134,12 +134,16 @@
     font-size: clamp(2rem, 6vw, 4.5rem);
     letter-spacing: 0.25em;
     margin: 0;
+    white-space: nowrap;
+    will-change: filter, letter-spacing;
   }
   #message p {
     font-size: clamp(0.9rem, 2vw, 1.3rem);
     letter-spacing: 0.4em;
     color: #7f7;
     margin-top: 1em;
+    white-space: nowrap;
+    will-change: filter, letter-spacing;
   }
   #message #domain-info {
     font-size: clamp(0.75rem, 1.6vw, 1rem);
@@ -201,43 +205,82 @@
   logo.src = 'data:image/png;base64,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';
   var logoStreams = [];
 
+  // Seeded PRNG + stateless hash so every screen renders the same UTC-minute pattern
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hashRand(seed, i, step) {
+    var h = (seed ^ Math.imul(i + 1, 0x9E3779B1) ^ Math.imul(step + 1, 0x85EBCA77)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x21F0AAAD);
+    h = Math.imul(h ^ (h >>> 15), 0x735A2D97);
+    return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+  }
+
   function init() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     logoCanvas.width = window.innerWidth;
     logoCanvas.height = window.innerHeight;
     columns = Math.floor(canvas.width / fontSize);
+    loopSeed = Math.floor(nowUtcMs() / 60000);
+    var rng = mulberry32(loopSeed);
     drops = [];
     speeds = [];
     for (var i = 0; i < columns; i++) {
-      drops[i] = Math.floor(Math.random() * -100);
-      speeds[i] = 0.35 + Math.random() * 0.75;
+      drops[i] = Math.floor(rng() * -100);
+      speeds[i] = 0.35 + rng() * 0.75;
     }
-    // a couple of large raindrops on the glass
+    buildLogoStreams();
+    measureFitScale();
+  }
+
+  // Pre-schedule the minute's ISM drops analytically from loop elapsed time in
+  // normalized screen-height units, so timing and positions match on every device.
+  function buildLogoStreams() {
     logoStreams = [];
     var n = Math.max(2, Math.round(columns / 45));
     for (var j = 0; j < n; j++) {
-      logoStreams.push(makeDrop(Math.random() * canvas.height * 0.7));
+      var rng = mulberry32((loopSeed ^ Math.imul(j + 1, 0x9E3779B9)) >>> 0);
+      var t = -rng() * 4500;
+      while (t < 60000) {
+        var drop = makeDrop(rng, t);
+        logoStreams.push(drop);
+        t += drop.fallMs + 400 + rng() * 2600;
+      }
     }
   }
 
-  function makeDrop(startY) {
-    var radius = 15 + Math.random() * 14;
+  function makeDrop(rng, startMs) {
+    var radius = 15 + rng() * 14;
+    var u = rng();
+    var dissolveY = 0.55 + rng() * 0.4;
+    var speedFrac = (38 + radius * 2.0 + rng() * 30) / 1080;
+    var startYFrac = startMs < 0 ? Math.min(dissolveY * 0.7, (-startMs / 1000) * speedFrac) : (-radius * 4 / 1080);
+    var fallMs = ((dissolveY - startYFrac) / speedFrac) * 1000;
     return {
-      x: Math.random() * canvas.width,
-      y: startY !== undefined ? startY : -radius * 4 - Math.random() * canvas.height * 0.5,
+      startMs: startMs,
+      fallMs: fallMs,
+      startYFrac: startYFrac,
+      u: u,
       radius: radius,
-      speed: 38 + radius * 2.0 + Math.random() * 30,
-      phase: Math.random() * Math.PI * 2,
+      speedFrac: speedFrac,
+      phase: rng() * Math.PI * 2,
       trail: 110 + radius * 4.5,
-      dissolveY: 0.55 + Math.random() * 0.4,
-      maxBlur: 2.5 + Math.random() * 3.5,
-      warpAmp: 0.018 + Math.random() * 0.022,
-      warpFreq: 4.0 + Math.random() * 3.5,
-      sx: 1.02 + Math.random() * 0.22,
-      sy: 1.0 + Math.random() * 0.18,
-      ox: (Math.random() - 0.5) * 0.12,
-      oy: (Math.random() - 0.5) * 0.12,
+      dissolveY: dissolveY,
+      maxBlur: 2.5 + rng() * 3.5,
+      warpAmp: 0.018 + rng() * 0.022,
+      warpFreq: 4.0 + rng() * 3.5,
+      sx: 1.02 + rng() * 0.22,
+      sy: 1.0 + rng() * 0.18,
+      ox: (rng() - 0.5) * 0.12,
+      oy: (rng() - 0.5) * 0.12,
       sprite: null
     };
   }
@@ -303,19 +346,20 @@
 
     ctx.font = fontSize + 'px monospace';
     var step = dt * 60; // 1.0 at 60fps -> identical look, same speed on any refresh rate
+    var charTick = Math.floor(elapsed * 0.06); // 60 steps/sec, independent of display refresh rate
 
     for (var i = 0; i < columns; i++) {
-      var ch = chars[Math.floor(Math.random() * chars.length)];
+      var ch = chars[Math.floor(hashRand(loopSeed, i, charTick) * chars.length)];
       var x = i * fontSize;
       var y = drops[i] * fontSize;
 
       // head of the stream glows white-green, tail is green
-      ctx.fillStyle = Math.random() > 0.975 ? '#cfc' : '#0f0';
+      ctx.fillStyle = hashRand(loopSeed ^ 0x55555555, i, charTick) > 0.975 ? '#cfc' : '#0f0';
       ctx.fillText(ch, x, y);
 
-      if (y > canvas.height && Math.random() > 0.975) {
-        drops[i] = Math.floor(Math.random() * -20);
-        speeds[i] = 0.35 + Math.random() * 0.75;
+      if (y > canvas.height && hashRand(loopSeed ^ 0xAAAAAAAA, i, charTick) > 0.975) {
+        drops[i] = Math.floor(hashRand(loopSeed ^ 0x33333333, i, charTick) * -20);
+        speeds[i] = 0.35 + hashRand(loopSeed ^ 0x11111111, i, charTick) * 0.75;
       }
       drops[i] += speeds[i] * step;
     }
@@ -324,14 +368,12 @@
     if (logo.complete && logo.naturalWidth) {
       for (var k = 0; k < logoStreams.length; k++) {
         var s = logoStreams[k];
-        if (s.y > logoCanvas.height * s.dissolveY) {
-          logoStreams[k] = makeDrop();
-          continue;
-        }
-        var progressY = Math.max(0, Math.min(1, s.y / logoCanvas.height));
+        var ageMs = elapsed - s.startMs;
+        if (ageMs < 0 || ageMs > s.fallMs) continue;
+        var cy = (s.startYFrac + s.speedFrac * (ageMs / 1000)) * logoCanvas.height;
+        var progressY = Math.max(0, Math.min(1, cy / logoCanvas.height));
         var dropBlur = 0.15 + s.maxBlur * Math.pow(progressY, 1.6);
-        var cx = s.x + Math.sin(elapsed * 0.0011 + s.phase) * 2.5;
-        var cy = s.y;
+        var cx = s.u * logoCanvas.width + Math.sin(elapsed * 0.0011 + s.phase) * 2.5;
         var pulse = 1 + 0.045 * Math.sin(elapsed * 0.0019 + s.phase * 1.7);
         var r = s.radius * (1 - 0.35 * progressY) * pulse;
         logoCtx.save();
@@ -423,18 +465,19 @@
 
         logoCtx.restore();
         logoCtx.restore();
-
-        s.y += s.speed * dt;
       }
     }
   }
 
-  var APP_VERSION = '2026-12-14.4';
+  var APP_VERSION = '2026-12-14.5';
   var FADE_IN_MS = 8000;
   var FADE_OUT_START_MS = 45000;
   var FADE_OUT_END_MS = 55000;
   var RELOAD_AT_MS = 56000;
   var START_WINDOW_MS = 400;
+  var BLUR_START_MS = 30000;
+  var BLUR_DURATION_MS = 25000;
+  var SUBTITLE_BLUR_DELAY_MS = 3500;
 
   var messageEl = document.getElementById('message');
   var countdownEl = document.getElementById('countdown');
@@ -447,8 +490,9 @@
   var titleEl = document.querySelector('#message h1');
   var orgLineEl = document.getElementById('org-line');
   var orgDeltaY = 0;
-  var lastMeasurePerf = -1000;
   var subtitleEls = document.querySelectorAll('#message p');
+  var loopSeed = 0;
+  var fitScale = 1;
   var LOOKAHEAD_MS = 25;
   var SCHEDULE_AHEAD_MS = 120;
   var lastCountdownSec = 0;
@@ -472,6 +516,38 @@
       return nowPerf - ms;
     }
     return nowPerf + (60000 - ms);
+  }
+
+  // Block <p> offsetWidth clamps to the viewport; Range measures the true unwrapped text width
+  function measureTextWidth(el) {
+    if (document.createRange) {
+      var r = document.createRange();
+      r.selectNodeContents(el);
+      var w = r.getBoundingClientRect().width;
+      r.detach();
+      if (w > 0) return w;
+    }
+    return el.offsetWidth;
+  }
+
+  // Keep COMING SOON and domain (c) year on one line at loop start on any aspect ratio
+  function measureFitScale() {
+    titleEl.style.letterSpacing = '0.18em';
+    for (var si = 0; si < subtitleEls.length; si++) {
+      subtitleEls[si].style.letterSpacing = '0.22em';
+    }
+    var baseWidth = Math.max(
+      measureTextWidth(titleEl),
+      measureTextWidth(subtitleEls[0]),
+      measureTextWidth(subtitleEls[1])
+    );
+    fitScale = baseWidth > 0 ? Math.min(1, (window.innerWidth * 0.88) / (baseWidth * 0.82)) : 1;
+    orgDeltaY = (orgLineEl.offsetTop + orgLineEl.offsetHeight / 2) - messageEl.offsetHeight / 2;
+  }
+
+  function exponentialBlurPx(ms) {
+    var t = Math.max(0, Math.min(1, ms / BLUR_DURATION_MS));
+    return 26 * (Math.exp(3.4 * t) - 1) / (Math.exp(3.4) - 1);
   }
 
   function applyServerTime(serverMs, wallStart, perfStart) {
@@ -556,8 +632,11 @@
     lastFramePerf = null;
     lastCountdownSec = 0;
     messageEl.style.visibility = 'hidden';
-    messageEl.style.filter = 'none';
     messageEl.style.opacity = '1';
+    titleEl.style.filter = 'none';
+    for (var bi = 0; bi < subtitleEls.length; bi++) {
+      subtitleEls[bi].style.filter = 'none';
+    }
     utcTimecodeEl.style.display = 'none';
     loopTimecodeEl.style.display = 'none';
     fadeEl.style.opacity = '1';
@@ -691,11 +770,7 @@
       // Layer 1: cinematic title dolly-zoom, widening tracking and exponential defocus
       var progress = Math.min(1, elapsed / FADE_OUT_END_MS);
       var zoomEase = Math.pow(progress, 2.3);
-      var scale = 0.82 + 7.2 * zoomEase;
-      if (nowPerf - lastMeasurePerf >= 500) {
-        lastMeasurePerf = nowPerf;
-        orgDeltaY = (orgLineEl.offsetTop + orgLineEl.offsetHeight / 2) - messageEl.offsetHeight / 2;
-      }
+      var scale = (0.82 + 7.2 * zoomEase) * fitScale;
       var panX = window.innerWidth * 0.05 * progress;
       var panY = -orgDeltaY * scale * progress - window.innerHeight * 0.17 * progress;
       messageEl.style.transform = 'translate(-50%, -50%) translate(' + panX.toFixed(2) + 'px, ' + panY.toFixed(2) + 'px) scale(' + scale.toFixed(4) + ')';
@@ -703,9 +778,13 @@
       for (var si = 0; si < subtitleEls.length; si++) {
         subtitleEls[si].style.letterSpacing = (0.22 + 0.85 * Math.pow(progress, 1.8)).toFixed(3) + 'em';
       }
-      var blurT = Math.max(0, (elapsed - 30000) / 25000);
-      var blurPx = 26 * (Math.exp(3.4 * blurT) - 1) / (Math.exp(3.4) - 1);
-      messageEl.style.filter = 'blur(' + blurPx.toFixed(2) + 'px)';
+      var titleBlur = exponentialBlurPx(elapsed - BLUR_START_MS);
+      titleEl.style.filter = titleBlur > 0 ? 'blur(' + titleBlur.toFixed(2) + 'px)' : 'none';
+      var subBlur = exponentialBlurPx(elapsed - BLUR_START_MS - SUBTITLE_BLUR_DELAY_MS);
+      var subFilter = subBlur > 0 ? 'blur(' + subBlur.toFixed(2) + 'px)' : 'none';
+      for (var bi = 0; bi < subtitleEls.length; bi++) {
+        subtitleEls[bi].style.filter = subFilter;
+      }
       messageEl.style.opacity = String(Math.max(0, 1 - Math.max(0, (elapsed - 46000) / 9000)));
 
       if (opacity > 0) {
@@ -725,6 +804,7 @@
       : (location.hostname || 'localhost');
     document.getElementById('domain-info').textContent =
       host + ' (c) ' + new Date().getFullYear();
+    measureFitScale();
   }
 
   window.addEventListener('hashchange', updateDomainInfo);

@@ -1,0 +1,52 @@
+ISM Author's Custom License (Source-Available / All Rights Reserved)
+Version 1.0, December 2026
+
+Copyright (c) 2026 Ilia Sokolov (ismdevteam). All rights reserved.
+
+Author and contact:
+  Ilia Sokolov (ismdevteam)
+  Email: sokoloviv@icloud.com, ismdevteam@gmail.com
+  GitHub: https://github.com/ismdevteam
+
+1. Authorship and Intellectual Property
+   The source code in this repository is the original work of Ilia Sokolov.
+   The underlying synchronization method demonstrated by this project —
+   frame-accurate, YouTube-like video playback across unlimited screens
+   scheduled against a shared UTC wall-clock timebase (distributed genlock
+   for browsers), combined with offline-capable media delivery including
+   USB distribution — is the invention of Ilia Sokolov. All rights to the
+   source code and to the method, including any present or future patent
+   rights in any jurisdiction, are expressly reserved.
+
+2. Grant of Limited Rights
+   Permission is granted to:
+   - view this source code on GitHub and fork it within GitHub solely as
+     provided by GitHub's Terms of Service; and
+   - run the hosted live demo for personal, non-commercial evaluation and
+     testing purposes.
+   No other rights or licenses are granted, expressly or by implication.
+
+3. Restrictions
+   Without prior written permission from the copyright holder, you may NOT:
+   - copy, modify, adapt, or create derivative works from this source code;
+   - redistribute, sublicense, sell, rent, or publicly mirror this source
+     code or any substantial portion of it outside GitHub;
+   - use this source code, in whole or in part, in any commercial or
+     production environment (including digital signage, video walls, or
+     multi-screen installations).
+   Publication of this source code does not grant any license to, assign,
+   or waive any patent or other intellectual property rights in the
+   synchronization method described above.
+
+4. Commercial Licensing
+   To request a commercial license or discuss partnerships, contact the
+   author at sokoloviv@icloud.com or ismdevteam@gmail.com.
+
+5. Disclaimer of Warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+   OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+   IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+   FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+   DEALINGS IN THE SOFTWARE.

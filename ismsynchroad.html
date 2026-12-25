@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!--
+  Copyright (c) 2026 Ilia Sokolov (ismdevteam). All rights reserved.
+  Licensed under the ISM Author's Custom License (Source-Available / All Rights Reserved).
+  See the LICENSE file for details: https://github.com/ismdevteam/ism-coming-soon/blob/main/LICENSE
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coming soon!</title>
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; }
+    iframe { display: block; width: 100%; height: 100%; border: 0; }
+    #fallback {
+      display: none;
+      height: 100%;
+      box-sizing: border-box;
+      padding: 2rem 1.5rem;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-family: "Courier New", monospace;
+      color: #0f0;
+      text-shadow: 0 0 10px #0a0;
+    }
+    #fallback h1 { font-size: 1.4rem; letter-spacing: 0.15em; margin: 0 0 1rem; }
+    #fallback p { color: #7f7; line-height: 1.5; max-width: 34rem; margin: 0.5rem 0; }
+    #fallback a.open-btn {
+      display: inline-block;
+      margin: 1.2rem 0 0.8rem;
+      padding: 0.85rem 1.4rem;
+      border: 1px solid #0f0;
+      border-radius: 4px;
+      color: #0f0;
+      text-decoration: none;
+      font-weight: bold;
+      letter-spacing: 0.08em;
+      box-shadow: 0 0 14px rgba(0, 255, 0, 0.25);
+    }
+    #fallback a.url { color: #9f9; font-size: 0.85rem; word-break: break-all; }
+  </style>
+  <noscript>
+    <style>
+      #landing { display: none !important; }
+      #fallback { display: flex !important; }
+    </style>
+  </noscript>
+</head>
+<body>
+  <iframe id="landing" title="Coming soon" allowfullscreen allow="fullscreen"></iframe>
+
+  <div id="fallback">
+    <h1>COMING SOON</h1>
+    <p>JavaScript is disabled or blocked in this in-app browser, so the live animation cannot play here. Please open the page in your external browser:</p>
+    <a class="open-btn" href="https://ismdevteam.github.io/ism-coming-soon/" target="_blank" rel="noopener">OPEN EXTERNALLY</a>
+    <p><a class="url" href="https://ismdevteam.github.io/ism-coming-soon/" target="_blank" rel="noopener">https://ismdevteam.github.io/ism-coming-soon/</a></p>
+    <p>In Telegram, tap the <b>menu (&#8943; / Share) &rarr; "Open in Browser" / "Open in Safari"</b>, or long-press the link above to copy the URL.</p>
+  </div>
+
+  <script>
+    (function () {
+      var frame = document.getElementById('landing');
+      var fallback = document.getElementById('fallback');
+      var loaded = false;
+
+      // Fallback if an in-app WebView hangs or blocks the external iframe
+      var timer = setTimeout(function () {
+        if (!loaded) {
+          frame.style.display = 'none';
+          fallback.style.display = 'flex';
+        }
+      }, 5000);
+
+      frame.addEventListener('load', function () {
+        loaded = true;
+        clearTimeout(timer);
+      });
+
+      frame.src = 'https://ismdevteam.github.io/ism-coming-soon/#' + encodeURIComponent(location.hostname);
+    })();
+  </script>
+</body>
+</html>

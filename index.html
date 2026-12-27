@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<!--
+  Copyright (c) 2026 Ilia Sokolov (ismdevteam). All rights reserved.
+  Licensed under the ISM Author's Custom License (Source-Available / All Rights Reserved).
+  See the LICENSE file for details: https://github.com/ismdevteam/ism-coming-soon/blob/main/LICENSE
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Coming soon!</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+  }
+  #matrix, #logos {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
+  #matrix {
+    z-index: 1;
+    filter: blur(2.5px);
+    opacity: 0.85;
+    transform: scale(1.02);
+  }
+  #logos {
+    z-index: 2;
+    filter: blur(0.7px);
+    opacity: 0.9;
+    transform: scale(1.01);
+  }
+  #message {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+    text-align: center;
+    font-family: "Courier New", monospace;
+    color: #0f0;
+    pointer-events: none;
+    text-shadow: 0 0 12px #0f0, 0 0 32px #0a0;
+    visibility: hidden;
+    will-change: transform, opacity;
+  }
+  #countdown {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    align-items: center;
+    justify-content: center;
+    font-family: "Courier New", monospace;
+    font-size: clamp(6rem, 24vw, 15rem);
+    color: #0f0;
+    text-shadow: 0 0 24px #0f0, 0 0 64px #0a0;
+    pointer-events: none;
+  }
+  #countdown span {
+    display: inline-block;
+    animation: countZoom 1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  #fade {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: #000;
+    opacity: 1;
+    pointer-events: none;
+  }
+  .timecode {
+    display: none;
+    position: fixed;
+    top: 1rem;
+    z-index: 40;
+    font-family: "Courier New", monospace;
+    font-size: clamp(0.8rem, 1.5vw, 1.05rem);
+    color: #f0f0f0;
+    background: rgba(0, 0, 0, 0.55);
+    padding: 0.22em 0.55em;
+    border-radius: 3px;
+    letter-spacing: 0.06em;
+    pointer-events: none;
+  }
+  #timecode-utc { left: 1.2rem; }
+  #timecode-loop { right: 1.2rem; }
+  #fullscreen-btn {
+    position: fixed;
+    right: 1.2rem;
+    bottom: 1rem;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.45rem;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 4px;
+    color: #f0f0f0;
+    cursor: pointer;
+    opacity: 0.8;
+    transition: opacity 0.2s ease, background 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  #fullscreen-btn:hover,
+  #fullscreen-btn:focus-visible {
+    opacity: 1;
+    background: rgba(20, 40, 25, 0.85);
+    outline: none;
+  }
+  #fullscreen-btn:active {
+    transform: scale(0.94);
+  }
+  #ios-fs-hint {
+    position: fixed;
+    left: 50%;
+    bottom: 4rem;
+    transform: translateX(-50%);
+    z-index: 60;
+    display: none;
+    max-width: min(90vw, 26rem);
+    padding: 0.8rem 1.1rem;
+    background: rgba(0, 0, 0, 0.85);
+    border: 1px solid rgba(16, 163, 127, 0.6);
+    border-radius: 8px;
+    color: #e2e8f0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    text-align: center;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+  #ios-fs-hint.visible {
+    display: block;
+    animation: hint-fadein 0.25s ease;
+  }
+  @keyframes hint-fadein {
+    from { opacity: 0; transform: translate(-50%, 10px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
+  .cinema-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    height: 0;
+    background: #000;
+    z-index: 35;
+    pointer-events: none;
+  }
+  #bar-top { top: 0; }
+  #bar-bottom { bottom: 0; }
+  #message h1 {
+    font-size: clamp(2rem, 6vw, 4.5rem);
+    letter-spacing: 0.25em;
+    margin: 0;
+    white-space: nowrap;
+    will-change: filter, letter-spacing;
+  }
+  #message p {
+    font-size: clamp(0.9rem, 2vw, 1.3rem);
+    letter-spacing: 0.4em;
+    color: #7f7;
+    margin-top: 1em;
+    white-space: nowrap;
+    will-change: filter, letter-spacing;
+  }
+  #message #domain-info {
+    font-size: clamp(0.75rem, 1.6vw, 1rem);
+    letter-spacing: 0.15em;
+    margin-top: 1.5em;
+  }
+  #message a {
+    color: inherit;
+    text-decoration: none;
+    pointer-events: auto;
+    transition: color 0.2s ease, text-shadow 0.2s ease;
+  }
+  #message a:hover {
+    color: #cfc;
+    text-shadow: 0 0 16px #0f0, 0 0 48px #0a0;
+  }
+  @keyframes countZoom {
+    0%   { opacity: 0; transform: scale(0.55); }
+    18%  { opacity: 1; transform: scale(1); }
+    70%  { opacity: 0.9; transform: scale(1.08); }
+    100% { opacity: 0; transform: scale(1.45); }
+  }
+</style>
+</head>
+<body>
+<canvas id="matrix"></canvas>
+<canvas id="logos"></canvas>
+<div id="message">
+  <h1>COMING SOON</h1>
+  <p id="org-line"><a href="https://github.com/ismdevteam/ism-coming-soon" target="_blank" rel="noopener">ISMDEVTEAM</a></p>
+  <p id="domain-info"></p>
+</div>
+<div id="countdown"><span></span></div>
+<div id="fade"></div>
+<div id="bar-top" class="cinema-bar"></div>
+<div id="bar-bottom" class="cinema-bar"></div>
+<div id="timecode-utc" class="timecode">00:00:00:00</div>
+<div id="timecode-loop" class="timecode">00:00:00:00</div>
+<button id="fullscreen-btn" type="button" title="Enter fullscreen (F)" aria-label="Enter fullscreen">
+  <svg id="fs-expand" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+  <svg id="fs-compress" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:none;"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>
+</button>
+<div id="ios-fs-hint" role="status" aria-live="polite">
+  For fullscreen on iPhone/iPad: tap Share → "Add to Home Screen", then open the app.
+</div>
+<script>
+(function () {
+  var canvas = document.getElementById('matrix');
+  var ctx = canvas.getContext('2d');
+  var logoCanvas = document.getElementById('logos');
+  var logoCtx = logoCanvas.getContext('2d');
+
+  // unimatrix-style character set: katakana + digits + symbols
+  var chars = ('アイウエオカキクケコサシスセソタチツテトナニヌネノ' +
+               '0123456789' +
+               ':・."=*+-<>¦|').split('');
+
+  var fontSize = 18;
+  var columns, drops, speeds;
+
+  var logo = new Image();
+  logo.src = 'data:image/png;base64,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';
+  var logoStreams = [];
+
+  // Seeded PRNG + stateless hash so every screen renders the same UTC-minute pattern
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hashRand(seed, i, step) {
+    var h = (seed ^ Math.imul(i + 1, 0x9E3779B1) ^ Math.imul(step + 1, 0x85EBCA77)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x21F0AAAD);
+    h = Math.imul(h ^ (h >>> 15), 0x735A2D97);
+    return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+  }
+
+  function init() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    logoCanvas.width = window.innerWidth;
+    logoCanvas.height = window.innerHeight;
+    columns = Math.floor(canvas.width / fontSize);
+    loopSeed = Math.floor(nowUtcMs() / 60000);
+    var rng = mulberry32(loopSeed);
+    drops = [];
+    speeds = [];
+    for (var i = 0; i < columns; i++) {
+      drops[i] = Math.floor(rng() * -100);
+      speeds[i] = 0.35 + rng() * 0.75;
+    }
+    buildLogoStreams();
+    measureFitScale();
+  }
+
+  // Pre-schedule the minute's ISM drops analytically from loop elapsed time in
+  // normalized screen-height units, so timing and positions match on every device.
+  function buildLogoStreams() {
+    logoStreams = [];
+    var n = Math.max(2, Math.round(columns / 45));
+    for (var j = 0; j < n; j++) {
+      var rng = mulberry32((loopSeed ^ Math.imul(j + 1, 0x9E3779B9)) >>> 0);
+      var t = -rng() * 4500;
+      while (t < 60000) {
+        var drop = makeDrop(rng, t);
+        logoStreams.push(drop);
+        t += drop.fallMs + 400 + rng() * 2600;
+      }
+    }
+  }
+
+  function makeDrop(rng, startMs) {
+    var radius = 15 + rng() * 14;
+    var u = rng();
+    var dissolveY = 0.55 + rng() * 0.4;
+    var speedFrac = (38 + radius * 2.0 + rng() * 30) / 1080;
+    var startYFrac = startMs < 0 ? Math.min(dissolveY * 0.7, (-startMs / 1000) * speedFrac) : (-radius * 4 / 1080);
+    var fallMs = ((dissolveY - startYFrac) / speedFrac) * 1000;
+    return {
+      startMs: startMs,
+      fallMs: fallMs,
+      startYFrac: startYFrac,
+      u: u,
+      radius: radius,
+      speedFrac: speedFrac,
+      phase: rng() * Math.PI * 2,
+      trail: 110 + radius * 4.5,
+      dissolveY: dissolveY,
+      maxBlur: 2.5 + rng() * 3.5,
+      warpAmp: 0.018 + rng() * 0.022,
+      warpFreq: 4.0 + rng() * 3.5,
+      sx: 1.02 + rng() * 0.22,
+      sy: 1.0 + rng() * 0.18,
+      ox: (rng() - 0.5) * 0.12,
+      oy: (rng() - 0.5) * 0.12,
+      sprite: null
+    };
+  }
+
+  // Organic teardrop silhouette on glass: tapered neck at the trail,
+  // fuller rounded belly at the bottom (no hard outline).
+  function traceDrop(g, r) {
+    g.beginPath();
+    g.moveTo(0, -r * 1.32);
+    g.bezierCurveTo(r * 0.52, -r * 0.78, r * 0.94, -r * 0.18, r * 0.92, r * 0.28);
+    g.bezierCurveTo(r * 0.90, r * 0.86, r * 0.48, r * 1.16, 0, r * 1.16);
+    g.bezierCurveTo(-r * 0.48, r * 1.16, -r * 0.90, r * 0.86, -r * 0.92, r * 0.28);
+    g.bezierCurveTo(-r * 0.94, -r * 0.18, -r * 0.52, -r * 0.78, 0, -r * 1.32);
+    g.closePath();
+  }
+
+  // Warp the upright logo through an 8x8 ripple grid (no rotation/inversion)
+  // and feather it radially so it sits inside the water volume.
+  function makeDropSprite(s) {
+    var S = 144;
+    var N = 8;
+    var c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    var g = c.getContext('2d');
+    var R = S * 0.46;
+    var iw = logo.naturalWidth;
+    var ih = logo.naturalHeight;
+    var sw = iw / N;
+    var sh = ih / N;
+    var size = S * 0.84;
+    g.save();
+    g.beginPath();
+    g.arc(S / 2, S / 2, R, 0, Math.PI * 2);
+    g.clip();
+    for (var iy = 0; iy < N; iy++) {
+      for (var ix = 0; ix < N; ix++) {
+        var u = (ix + 0.5) / N - 0.5;
+        var v = (iy + 0.5) / N - 0.5;
+        var dx = S / 2 + u * size * s.sx + Math.sin(v * s.warpFreq + s.phase) * s.warpAmp * S + s.ox * S;
+        var dy = S / 2 + v * size * s.sy + Math.sin(u * s.warpFreq * 0.85 + s.phase * 1.6) * s.warpAmp * S * 0.7 + s.oy * S;
+        var dw = (size / N) * s.sx + 1.5;
+        var dh = (size / N) * s.sy + 1.5;
+        g.drawImage(logo, ix * sw, iy * sh, sw, sh, dx - dw / 2, dy - dh / 2, dw, dh);
+      }
+    }
+    g.restore();
+    g.globalCompositeOperation = 'destination-in';
+    var mask = g.createRadialGradient(S / 2, S / 2, R * 0.15, S / 2, S / 2, R);
+    mask.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    mask.addColorStop(0.62, 'rgba(0, 0, 0, 0.9)');
+    mask.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = mask;
+    g.fillRect(0, 0, S, S);
+    return c;
+  }
+
+  function stepMatrix(dt, elapsed) {
+    // trailing fade — the classic matrix look
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    logoCtx.clearRect(0, 0, logoCanvas.width, logoCanvas.height);
+
+    ctx.font = fontSize + 'px monospace';
+    var step = dt * 60; // 1.0 at 60fps -> identical look, same speed on any refresh rate
+    var charTick = Math.floor(elapsed * 0.06); // 60 steps/sec, independent of display refresh rate
+
+    for (var i = 0; i < columns; i++) {
+      var ch = chars[Math.floor(hashRand(loopSeed, i, charTick) * chars.length)];
+      var x = i * fontSize;
+      var y = drops[i] * fontSize;
+
+      // head of the stream glows white-green, tail is green
+      ctx.fillStyle = hashRand(loopSeed ^ 0x55555555, i, charTick) > 0.975 ? '#cfc' : '#0f0';
+      ctx.fillText(ch, x, y);
+
+      if (y > canvas.height && hashRand(loopSeed ^ 0xAAAAAAAA, i, charTick) > 0.975) {
+        drops[i] = Math.floor(hashRand(loopSeed ^ 0x33333333, i, charTick) * -20);
+        speeds[i] = 0.35 + hashRand(loopSeed ^ 0x11111111, i, charTick) * 0.75;
+      }
+      drops[i] += speeds[i] * step;
+    }
+
+    // large water raindrops with smooth wet trails on a glass layer
+    if (logo.complete && logo.naturalWidth) {
+      for (var k = 0; k < logoStreams.length; k++) {
+        var s = logoStreams[k];
+        var ageMs = elapsed - s.startMs;
+        if (ageMs < 0 || ageMs > s.fallMs) continue;
+        var cy = (s.startYFrac + s.speedFrac * (ageMs / 1000)) * logoCanvas.height;
+        var progressY = Math.max(0, Math.min(1, cy / logoCanvas.height));
+        var dropBlur = 0.15 + s.maxBlur * Math.pow(progressY, 1.6);
+        var cx = s.u * logoCanvas.width + Math.sin(elapsed * 0.0011 + s.phase) * 2.5;
+        var pulse = 1 + 0.045 * Math.sin(elapsed * 0.0019 + s.phase * 1.7);
+        var r = s.radius * (1 - 0.35 * progressY) * pulse;
+        logoCtx.save();
+        if ('filter' in logoCtx) logoCtx.filter = 'blur(' + dropBlur.toFixed(2) + 'px)';
+        var stretchY = 1.14 + 0.07 * Math.sin(elapsed * 0.0021 + s.phase);
+        var trailLen = s.trail * (0.85 + 0.15 * Math.sin(elapsed * 0.0013 + s.phase));
+
+        // smooth tapered wet streak left on the glass above the drop
+        if (cy > 0) {
+          var topY = Math.max(0, cy - trailLen);
+          var streak = logoCtx.createLinearGradient(0, topY, 0, cy);
+          streak.addColorStop(0, 'rgba(79, 147, 253, 0)');
+          streak.addColorStop(0.55, 'rgba(79, 147, 253, 0.08)');
+          streak.addColorStop(0.9, 'rgba(79, 147, 253, 0.18)');
+          streak.addColorStop(1, 'rgba(120, 175, 255, 0.25)');
+          logoCtx.save();
+          if ('filter' in logoCtx) logoCtx.filter = 'blur(' + (dropBlur + 1.5).toFixed(2) + 'px)';
+          logoCtx.beginPath();
+          logoCtx.moveTo(cx - r * 0.14, topY);
+          logoCtx.quadraticCurveTo(cx - r * 0.42, (topY + cy) / 2, cx - r * 0.46, cy);
+          logoCtx.lineTo(cx + r * 0.46, cy);
+          logoCtx.quadraticCurveTo(cx + r * 0.42, (topY + cy) / 2, cx + r * 0.14, topY);
+          logoCtx.closePath();
+          logoCtx.fillStyle = streak;
+          logoCtx.fill();
+          logoCtx.restore();
+        }
+
+        logoCtx.save();
+        logoCtx.translate(cx, cy);
+        logoCtx.scale(1, 1 + 0.025 * Math.sin(elapsed * 0.0021 + s.phase));
+
+        // mesh-warped upright ISM logo embedded inside the water lens
+        if (!s.sprite) s.sprite = makeDropSprite(s);
+        logoCtx.save();
+        traceDrop(logoCtx, r);
+        logoCtx.clip();
+        var lensScale = 1 + 0.05 * Math.sin(elapsed * 0.0014 + s.phase);
+        var lensSize = r * 1.9 * lensScale;
+        logoCtx.globalAlpha = 0.88;
+        logoCtx.drawImage(s.sprite, -lensSize / 2, -lensSize / 2 + r * 0.14, lensSize, lensSize);
+        logoCtx.globalAlpha = 1;
+
+        // water body tint and dark refractive rim
+        var body = logoCtx.createRadialGradient(-r * 0.28, -r * 0.32, r * 0.1, 0, 0, r);
+        body.addColorStop(0, 'rgba(190, 235, 255, 0.20)');
+        body.addColorStop(0.55, 'rgba(60, 150, 110, 0.06)');
+        body.addColorStop(0.86, 'rgba(0, 0, 0, 0.18)');
+        body.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+        logoCtx.fillStyle = body;
+        logoCtx.fillRect(-r, -r, r * 2, r * 2);
+
+        var rim = logoCtx.createRadialGradient(0, r * 0.1, r * 0.5, 0, r * 0.1, r * 1.15);
+        rim.addColorStop(0, 'rgba(210, 255, 230, 0)');
+        rim.addColorStop(0.85, 'rgba(210, 255, 230, 0.07)');
+        rim.addColorStop(1, 'rgba(230, 255, 240, 0.18)');
+        logoCtx.fillStyle = rim;
+        logoCtx.fillRect(-r, -r * 1.4, r * 2, r * 2.8);
+        logoCtx.restore();
+
+        // barely-visible meniscus edge
+        traceDrop(logoCtx, r);
+        logoCtx.strokeStyle = 'rgba(215, 255, 235, 0.07)';
+        logoCtx.lineWidth = 0.75;
+        logoCtx.stroke();
+
+        // specular highlight (wet glass glint at top-left)
+        logoCtx.save();
+        logoCtx.translate(-r * 0.34, -r * 0.44);
+        logoCtx.rotate(-0.5);
+        var glint = logoCtx.createRadialGradient(0, 0, 0, 0, 0, r * 0.3);
+        glint.addColorStop(0, 'rgba(255, 255, 255, 0.75)');
+        glint.addColorStop(0.45, 'rgba(255, 255, 255, 0.22)');
+        glint.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        logoCtx.fillStyle = glint;
+        logoCtx.beginPath();
+        logoCtx.ellipse(0, 0, r * 0.3, r * 0.16, 0, 0, Math.PI * 2);
+        logoCtx.fill();
+        logoCtx.restore();
+
+        // faint bounced light at the bottom-right
+        var bounce = logoCtx.createRadialGradient(r * 0.3, r * 0.42, 0, r * 0.3, r * 0.42, r * 0.35);
+        bounce.addColorStop(0, 'rgba(140, 255, 180, 0.20)');
+        bounce.addColorStop(1, 'rgba(140, 255, 180, 0)');
+        logoCtx.fillStyle = bounce;
+        logoCtx.beginPath();
+        logoCtx.arc(r * 0.3, r * 0.42, r * 0.35, 0, Math.PI * 2);
+        logoCtx.fill();
+
+        logoCtx.restore();
+        logoCtx.restore();
+      }
+    }
+  }
+
+  var APP_VERSION = '2026-12-14.5';
+  var FADE_IN_MS = 8000;
+  var FADE_OUT_START_MS = 45000;
+  var FADE_OUT_END_MS = 55000;
+  var RELOAD_AT_MS = 56000;
+  var START_WINDOW_MS = 400;
+  var BLUR_START_MS = 30000;
+  var BLUR_DURATION_MS = 25000;
+  var SUBTITLE_BLUR_DELAY_MS = 3500;
+
+  var messageEl = document.getElementById('message');
+  var countdownEl = document.getElementById('countdown');
+  var countdownNum = countdownEl.firstElementChild;
+  var fadeEl = document.getElementById('fade');
+  var utcTimecodeEl = document.getElementById('timecode-utc');
+  var loopTimecodeEl = document.getElementById('timecode-loop');
+  var barTopEl = document.getElementById('bar-top');
+  var barBottomEl = document.getElementById('bar-bottom');
+  var titleEl = document.querySelector('#message h1');
+  var orgLineEl = document.getElementById('org-line');
+  var orgDeltaY = 0;
+  var subtitleEls = document.querySelectorAll('#message p');
+  var loopSeed = 0;
+  var fitScale = 1;
+  var LOOKAHEAD_MS = 25;
+  var SCHEDULE_AHEAD_MS = 120;
+  var lastCountdownSec = 0;
+  var lastFramePerf = null;
+  var resetting = false;
+  var baselineHash = null;
+  var reloadingForUpdate = false;
+  var serverOffsetMs = 0;
+  var clockWallBase = Date.now();
+  var clockPerfBase = performance.now();
+
+  function nowUtcMs() {
+    return clockWallBase + (performance.now() - clockPerfBase) + serverOffsetMs;
+  }
+
+  function anchorToUtcMinute() {
+    var nowPerf = performance.now();
+    var utcNow = nowUtcMs();
+    var ms = utcNow % 60000;
+    if (ms <= START_WINDOW_MS) {
+      return nowPerf - ms;
+    }
+    return nowPerf + (60000 - ms);
+  }
+
+  // Block <p> offsetWidth clamps to the viewport; Range measures the true unwrapped text width
+  function measureTextWidth(el) {
+    if (document.createRange) {
+      var r = document.createRange();
+      r.selectNodeContents(el);
+      var w = r.getBoundingClientRect().width;
+      r.detach();
+      if (w > 0) return w;
+    }
+    return el.offsetWidth;
+  }
+
+  // Keep COMING SOON and domain (c) year on one line at loop start on any aspect ratio
+  function measureFitScale() {
+    titleEl.style.letterSpacing = '0.18em';
+    for (var si = 0; si < subtitleEls.length; si++) {
+      subtitleEls[si].style.letterSpacing = '0.22em';
+    }
+    var baseWidth = Math.max(
+      measureTextWidth(titleEl),
+      measureTextWidth(subtitleEls[0]),
+      measureTextWidth(subtitleEls[1])
+    );
+    fitScale = baseWidth > 0 ? Math.min(1, (window.innerWidth * 0.88) / (baseWidth * 0.82)) : 1;
+    orgDeltaY = (orgLineEl.offsetTop + orgLineEl.offsetHeight / 2) - messageEl.offsetHeight / 2;
+  }
+
+  function exponentialBlurPx(ms) {
+    var t = Math.max(0, Math.min(1, ms / BLUR_DURATION_MS));
+    return 26 * (Math.exp(3.4 * t) - 1) / (Math.exp(3.4) - 1);
+  }
+
+  function applyServerTime(serverMs, wallStart, perfStart) {
+    var rtt = performance.now() - perfStart;
+    var newOffset = serverMs - (wallStart + rtt / 2);
+    if (Math.abs(newOffset - serverOffsetMs) < 100) return;
+    serverOffsetMs = newOffset;
+    clockWallBase = Date.now();
+    clockPerfBase = performance.now();
+    if (performance.now() < minuteStartPerf) {
+      minuteStartPerf = anchorToUtcMinute();
+      armCountdownEvents();
+    }
+  }
+
+  function fetchJsonUtc() {
+    var wallStart = Date.now();
+    var perfStart = performance.now();
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 2500) : null;
+    return fetch('https://time.now/developer/api/time?timezone=UTC', {
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      if (!res.ok) throw new Error('bad status');
+      return res.json();
+    }).then(function (data) {
+      if (timer) clearTimeout(timer);
+      var ms = typeof data.utc_datetime === 'string'
+        ? Date.parse(data.utc_datetime)
+        : (typeof data.unixtime === 'number' ? data.unixtime * 1000 : NaN);
+      if (isNaN(ms)) throw new Error('bad payload');
+      applyServerTime(ms, wallStart, perfStart);
+    }).catch(function () {
+      if (timer) clearTimeout(timer);
+      /* Fall back to the OS NTP-disciplined UTC clock (HTTP Date headers
+         lack both CORS exposure and sub-second resolution). */
+    });
+  }
+
+  // Metronome-style lookahead scheduler: arm discrete transitions (countdown
+  // digits, :00 start, 56s soft reset) ahead of time so rAF/GC jitter cannot
+  // delay them on slower machines.
+  var scheduledEvents = [];
+  var minuteStartPerf = anchorToUtcMinute();
+
+  function scheduleAt(targetPerf, fn) {
+    scheduledEvents.push({ target: targetPerf, fn: fn });
+  }
+
+  function scheduler() {
+    var horizon = performance.now() + SCHEDULE_AHEAD_MS;
+    for (var i = scheduledEvents.length - 1; i >= 0; i--) {
+      if (scheduledEvents[i].target <= horizon) {
+        var ev = scheduledEvents[i];
+        scheduledEvents.splice(i, 1);
+        setTimeout(ev.fn, Math.max(0, ev.target - performance.now()));
+      }
+    }
+  }
+
+  function armCountdownEvents() {
+    scheduledEvents.length = 0;
+    for (var sec = 3; sec >= 1; sec--) {
+      (function (n) {
+        scheduleAt(minuteStartPerf - n * 1000, function () {
+          if (performance.now() < minuteStartPerf) showCountdownDigit(n);
+        });
+      })(sec);
+    }
+    scheduleAt(minuteStartPerf, function () {
+      countdownEl.style.display = 'none';
+    });
+    scheduleAt(minuteStartPerf + RELOAD_AT_MS, softResetLoop);
+  }
+
+  // Restart the 1-minute loop in place. Unlike location.reload(), an in-page
+  // reset keeps the document alive so fullscreen mode is NOT interrupted.
+  function softResetLoop() {
+    if (resetting) return;
+    resetting = true;
+    lastFramePerf = null;
+    lastCountdownSec = 0;
+    messageEl.style.visibility = 'hidden';
+    messageEl.style.opacity = '1';
+    titleEl.style.filter = 'none';
+    for (var bi = 0; bi < subtitleEls.length; bi++) {
+      subtitleEls[bi].style.filter = 'none';
+    }
+    utcTimecodeEl.style.display = 'none';
+    loopTimecodeEl.style.display = 'none';
+    fadeEl.style.opacity = '1';
+    barTopEl.style.height = '0';
+    barBottomEl.style.height = '0';
+    countdownEl.style.display = 'flex';
+    countdownNum.textContent = '';
+    init();
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    logoCtx.clearRect(0, 0, logoCanvas.width, logoCanvas.height);
+    syncUtcClock();
+    minuteStartPerf = anchorToUtcMinute();
+    armCountdownEvents();
+    checkForUpdate();
+    setTimeout(function () { resetting = false; }, 1000);
+  }
+
+  function hashContent(str) {
+    var normalized = str.replace(/\r\n/g, '\n');
+    var h = 5381;
+    for (var i = 0; i < normalized.length; i++) {
+      h = ((h << 5) + h + normalized.charCodeAt(i)) | 0;
+    }
+    return h;
+  }
+
+  // Check GitHub Pages for any content change to index.html. If the deployed
+  // file changed, reload IMMEDIATELY (even in fullscreen) to load the update.
+  function checkForUpdate() {
+    if (reloadingForUpdate) return;
+    fetch('index.html?check=' + Date.now(), { cache: 'no-store' })
+      .then(function (res) { return res.ok ? res.text() : ''; })
+      .then(function (text) {
+        if (!text) return;
+        var m = text.match(/APP_VERSION\s*=\s*'([^']+)'/);
+        var currentHash = hashContent(text);
+        if ((m && m[1] !== APP_VERSION) || (baselineHash !== null && currentHash !== baselineHash)) {
+          reloadingForUpdate = true;
+          location.reload();
+          return;
+        }
+        baselineHash = currentHash;
+      })
+      .catch(function () {});
+  }
+
+  setTimeout(checkForUpdate, 10000);
+  setInterval(checkForUpdate, 60000);
+
+  function showCountdownDigit(n) {
+    if (n === lastCountdownSec) return;
+    lastCountdownSec = n;
+    countdownNum.textContent = n;
+    countdownNum.style.animation = 'none';
+    void countdownNum.offsetWidth;
+    countdownNum.style.animation = '';
+  }
+
+  var syncUtcClock = fetchJsonUtc;
+  setInterval(scheduler, LOOKAHEAD_MS);
+  syncUtcClock().then(armCountdownEvents);
+  armCountdownEvents();
+
+  function formatSmpte(totalSec, ms) {
+    var frames = Math.floor((ms / 1000) * 24);
+    var hh = String(Math.floor(totalSec / 3600) % 24).padStart(2, '0');
+    var mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+    var ss = String(totalSec % 60).padStart(2, '0');
+    var ff = String(frames).padStart(2, '0');
+    return hh + ':' + mm + ':' + ss + ':' + ff;
+  }
+
+  function tick(nowPerf) {
+    var elapsed = nowPerf - minuteStartPerf;
+
+    if (elapsed >= 60000) {
+      minuteStartPerf = anchorToUtcMinute();
+      armCountdownEvents();
+      elapsed = nowPerf - minuteStartPerf;
+    }
+
+    if (elapsed < 0) {
+      lastFramePerf = null;
+      barTopEl.style.height = '0';
+      barBottomEl.style.height = '0';
+      messageEl.style.visibility = 'hidden';
+      utcTimecodeEl.style.display = 'none';
+      loopTimecodeEl.style.display = 'none';
+      fadeEl.style.opacity = '1';
+      countdownEl.style.display = 'flex';
+      var waitMs = -elapsed;
+      if (waitMs >= 5000) {
+        // Fresh mid-minute load: show the full remaining seconds.
+        showCountdownDigit(Math.ceil(waitMs / 1000));
+      }
+    } else {
+      countdownEl.style.display = 'none';
+      messageEl.style.visibility = 'visible';
+      utcTimecodeEl.style.display = 'block';
+      loopTimecodeEl.style.display = 'block';
+
+      if (elapsed >= RELOAD_AT_MS) {
+        softResetLoop();
+      }
+
+      var opacity;
+      if (elapsed < FADE_IN_MS) {
+        opacity = elapsed / FADE_IN_MS;
+      } else if (elapsed < FADE_OUT_START_MS) {
+        opacity = 1;
+      } else {
+        opacity = Math.max(0, 1 - (elapsed - FADE_OUT_START_MS) / (FADE_OUT_END_MS - FADE_OUT_START_MS));
+      }
+      fadeEl.style.opacity = String(1 - opacity);
+
+      // Strict SMPTE 24 fps non-drop-frame timecode: HH:MM:SS:FF
+      var utcNow = nowUtcMs();
+      var secOfDay = Math.floor(utcNow / 1000) % 86400;
+      utcTimecodeEl.textContent = formatSmpte(secOfDay, Math.floor(utcNow % 1000));
+      loopTimecodeEl.textContent = formatSmpte(Math.floor(elapsed / 1000), Math.floor(elapsed % 1000));
+
+      // Master cinematic letterbox bars ease in slowly between 2s and 16s
+      var barT = Math.max(0, Math.min(1, (elapsed - 2000) / 14000));
+      var barEase = barT * barT * (3 - 2 * barT);
+      var targetBarPx = Math.max(0, (window.innerHeight - window.innerWidth / (21 / 9)) / 2);
+      var barH = (barEase * targetBarPx).toFixed(2) + 'px';
+      barTopEl.style.height = barH;
+      barBottomEl.style.height = barH;
+
+      // Layer 1: cinematic title dolly-zoom, widening tracking and exponential defocus
+      var progress = Math.min(1, elapsed / FADE_OUT_END_MS);
+      var zoomEase = Math.pow(progress, 2.3);
+      var scale = (0.82 + 7.2 * zoomEase) * fitScale;
+      var panX = window.innerWidth * 0.05 * progress;
+      var panY = -orgDeltaY * scale * progress - window.innerHeight * 0.17 * progress;
+      messageEl.style.transform = 'translate(-50%, -50%) translate(' + panX.toFixed(2) + 'px, ' + panY.toFixed(2) + 'px) scale(' + scale.toFixed(4) + ')';
+      titleEl.style.letterSpacing = (0.18 + 0.72 * Math.pow(progress, 1.8)).toFixed(3) + 'em';
+      for (var si = 0; si < subtitleEls.length; si++) {
+        subtitleEls[si].style.letterSpacing = (0.22 + 0.85 * Math.pow(progress, 1.8)).toFixed(3) + 'em';
+      }
+      var titleBlur = exponentialBlurPx(elapsed - BLUR_START_MS);
+      titleEl.style.filter = titleBlur > 0 ? 'blur(' + titleBlur.toFixed(2) + 'px)' : 'none';
+      var subBlur = exponentialBlurPx(elapsed - BLUR_START_MS - SUBTITLE_BLUR_DELAY_MS);
+      var subFilter = subBlur > 0 ? 'blur(' + subBlur.toFixed(2) + 'px)' : 'none';
+      for (var bi = 0; bi < subtitleEls.length; bi++) {
+        subtitleEls[bi].style.filter = subFilter;
+      }
+      messageEl.style.opacity = String(Math.max(0, 1 - Math.max(0, (elapsed - 46000) / 9000)));
+
+      if (opacity > 0) {
+        var dt = lastFramePerf === null ? 0 : Math.min((nowPerf - lastFramePerf) / 1000, 0.1);
+        lastFramePerf = nowPerf;
+        stepMatrix(dt, elapsed);
+      }
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  function updateDomainInfo() {
+    var passedHost = decodeURIComponent(location.hash.slice(1));
+    var host = /^[a-z0-9.-]+(:\d+)?$/i.test(passedHost)
+      ? passedHost
+      : (location.hostname || 'localhost');
+    document.getElementById('domain-info').textContent =
+      host + ' (c) ' + new Date().getFullYear();
+    measureFitScale();
+  }
+
+  window.addEventListener('hashchange', updateDomainInfo);
+  updateDomainInfo();
+
+  // Cross-platform fullscreen toggle (YouTube-style bottom-right button)
+  var fsBtn = document.getElementById('fullscreen-btn');
+  var fsExpand = document.getElementById('fs-expand');
+  var fsCompress = document.getElementById('fs-compress');
+  var iosHint = document.getElementById('ios-fs-hint');
+  var docEl = document.documentElement;
+  var reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen ||
+              docEl.mozRequestFullScreen || docEl.msRequestFullscreen;
+  var exitFs = document.exitFullscreen || document.webkitExitFullscreen ||
+               document.mozCancelFullScreen || document.msExitFullscreen;
+  var iOS_1to12 = /iPad|iPhone|iPod/.test(navigator.platform);
+  var iOS13_iPad = (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isIOS = !window.MSStream && (iOS_1to12 || iOS13_iPad);
+  var isStandalone = window.navigator.standalone === true;
+
+  function getFsElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement ||
+           document.mozFullScreenElement || document.msFullscreenElement;
+  }
+
+  function updateFsButton() {
+    var isFs = !!getFsElement();
+    fsExpand.style.display = isFs ? 'none' : 'block';
+    fsCompress.style.display = isFs ? 'block' : 'none';
+    var label = isFs ? 'Exit fullscreen (Esc)' : 'Enter fullscreen (F)';
+    fsBtn.title = label;
+    fsBtn.setAttribute('aria-label', label);
+  }
+
+  function showIOSHint() {
+    if (!iosHint) return;
+    iosHint.classList.add('visible');
+    if (iosHint._timer) clearTimeout(iosHint._timer);
+    iosHint._timer = setTimeout(function () {
+      iosHint.classList.remove('visible');
+    }, 5000);
+  }
+
+  function toggleFullscreen() {
+    if (getFsElement()) {
+      if (exitFs) exitFs.call(document);
+      return;
+    }
+    // Try the standard Fullscreen API first.
+    if (reqFs) {
+      var result = reqFs.call(docEl);
+      if (result && result.catch) {
+        result.catch(function () {
+          // On iOS where the API call fails/rejects, show the Home Screen hint.
+          if (isIOS && !isStandalone) showIOSHint();
+        });
+      }
+      return;
+    }
+    // No Fullscreen API available at all.
+    if (isIOS && !isStandalone) {
+      showIOSHint();
+    }
+  }
+
+  if (isIOS && isStandalone) {
+    // iOS Home Screen app already opens fullscreen; no button needed.
+    fsBtn.style.display = 'none';
+  } else if (!reqFs && !isIOS) {
+    // No fullscreen API and not iOS.
+    fsBtn.style.display = 'none';
+  } else {
+    fsBtn.addEventListener('click', toggleFullscreen);
+    ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange']
+      .forEach(function (evt) {
+        document.addEventListener(evt, updateFsButton);
+      });
+    document.addEventListener('keydown', function (e) {
+      if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        var tag = e.target && e.target.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+          e.preventDefault();
+          toggleFullscreen();
+        }
+      }
+    });
+    updateFsButton();
+  }
+
+  window.addEventListener('resize', init);
+  init();
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
+

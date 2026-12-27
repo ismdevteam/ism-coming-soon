@@ -1,0 +1,79 @@
+# ism-coming-soon
+
+**HLS(ISM) / HeadLighterSYNC** — frame-accurate synchronized video across unlimited screens, scheduled against a shared UTC wall clock (distributed genlock for browsers). This repository hosts the protocol's public demos and the **ISM-HLS Web Editor** that produces ready-to-play synchronized shows.
+
+![License: Custom - All Rights Reserved](https://img.shields.io/badge/License-Custom_All_Rights_Reserved-blue.svg)
+
+🔗 **Live Demo:** https://ismdevteam.github.io/ism-coming-soon/
+
+🔗 **ISM-HLS Web Editor:** https://ismdevteam.github.io/ism-coming-soon/ism-hls-web-editor.html
+
+🔗 **HTML (single-file player, frame-accurate):** https://ismdevteam.github.io/ism-coming-soon/ism-hls-demo1.html
+
+🔗 **Protocol description & spec:** [ismdevteam/ism-hls](https://github.com/ismdevteam/ism-hls)
+
+![Screenshot](screenshot.png)
+
+## What HLS(ISM) is
+
+Every screen that opens a rendered player derives the **same timeline from the same wall clock** — no sync cables, no genlock hardware, no "3, 2, 1". Each player:
+
+1. **Syncs its clock** against an internet time source ([time.now](https://time.now)) with RTT/2 compensation. The player locks only after **3 successful fetches** (retried every 3 s on failure), then re-checks periodically (5–30 s or 1–4 bars, configurable). An OS-clock-only mode works fully offline at reduced accuracy; an optional warning is shown if the time source is required but unreachable.
+2. **Computes its position** as a pure function of UTC time: the show occupies fixed-duration slots on a continuous epoch-aligned grid (anchors: UTC minute boundary, UTC second boundary, or local start). Short shows repeat every `ceil(duration)` seconds with no dead time; long shows every `ceil(duration/1 min)` minutes.
+3. **Displays frames, not video.** A show is a sequence of JPEG frames at 24 fps (a frame index is a pure function of elapsed time), so no video decoder is needed, seeking is instant, and a 1-frame drift is corrected within one frame — any device shows the same frame at the same moment.
+4. **Plays sound in sync.** During rendering, clip audio is sliced into exactly **1/24-second WAV pieces** — one per frame — and each piece is started at its exact frame time on a dedicated audio channel, so sound stays glued to the picture on every screen.
+
+Because synchronization is a function of the wall clock — not of the network — the same files run from a USB stick or a local folder with no connectivity at all.
+
+## The editor (ism-hls-web-editor.html)
+
+A single-file desktop web app (no install, no build step) that covers the whole workflow:
+
+- **Import** pictures and video clips, arrange the playlist, trim clips (with Set-from-playhead / Reset buttons), set per-clip play count, zoom/pan/colour.
+- **Project settings**: title, BPM, timeline mode (seconds/beats), beat snapping, **loop anchor** (when screens start the show), **sync source** (time.now with OS fallback / time.now only / OS clock only) and **re-sync interval** (seconds or bars, matching the timeline mode).
+- **Render** to:
+  - **HTML (single-file)** — one portable `.html` with all frames (and audio) embedded as base64; works offline from `file://` or USB.
+  - **HLSISM package (`.hlsism`)** — a ZIP (`index.html` + `src/frame_*.jpg` + `audio/frame_*.wav` + `project.json`); lightweight and re-openable in the editor.
+  - MP4/WebM and APNG for debug/preview only (they do not play in UTC sync).
+- Quality/size slider per render (default settable in Edit → Preferences).
+
+## The rendered player
+
+- Shows a spinner while loading/syncing, then joins the show exactly on time.
+- Moving the mouse/touch reveals a status readout (frame, beat clock, UTC, buffering) and a **⚙ settings** icon; both auto-hide after 3 s.
+- Settings: **metronome click** (lookahead-scheduled on the WebAudio clock, off by default), **countdown before next screening** (off by default — otherwise black), and an **audio** toggle.
+- Tapping the screen only requests fullscreen; on iOS "Add to Home Screen" launches it chromeless.
+
+## Repository contents
+
+| File | What it is |
+|---|---|
+| [`ism-hls-web-editor.html`](ism-hls-web-editor.html) | The HLS(ISM) web editor (single file, works from GitHub Pages or locally). |
+| [`ism-hls-demo1.html`](ism-hls-demo1.html) | Rendered demo show (single-file player with embedded frames + audio). |
+| [`index.html`](index.html) | Matrix-style "coming soon" animation — the first public HLS(ISM) demo (UTC-anchored 1-minute loop, deterministic seeded rain, dual SMPTE timecodes). |
+| [`ismsynchroad.html`](ismsynchroad.html) | Wrapper to mirror the live site on your own domain (shows your domain in the footer, with no-JS / in-app-browser fallback). |
+| [`usb-offline.html`](usb-offline.html) | Symlink to `index.html` for USB distribution. |
+
+## Usage
+
+Open any `.html` file directly in a browser, or serve the folder with any static web server:
+
+```sh
+git clone https://github.com/ismdevteam/ism-coming-soon
+cd ism-coming-soon
+python3 -m http.server 8080
+```
+
+To see sync in action, open the same rendered file on two or more devices (phones, laptops, TVs) — they show the same frame at the same moment.
+
+## Deployment
+
+Drop the files on any static hosting (GitHub Pages, nginx, Netlify, etc.). The editor and demos also run directly from `file://` and from a USB drive.
+
+## License & Authorship
+
+This project is licensed under the **ISM Author's Custom License (Source-Available / All Rights Reserved)** — see the [LICENSE](LICENSE) file for full terms.
+
+- **Authors & Copyright Holders:** Ilia Sokolov ([ismdevteam](https://github.com/ismdevteam)) — `sokoloviv@icloud.com`, `ismdevteam@gmail.com` — and Ilya Morozov — `ismdevteam@gmail.com`
+- **Method Authorship:** The HLS(ISM) / HeadLighterSYNC synchronization method — frame-accurate playback across unlimited screens scheduled against a shared UTC wall-clock timebase (distributed genlock for browsers), combined with offline-capable media delivery including USB distribution — is the original invention of Ilia Sokolov and Ilya Morozov. All rights to the method, including any present or future patent rights, are reserved.
+- **Permissions:** You may view the source code on GitHub and run the hosted live demo for personal, non-commercial evaluation. Copying, modification, redistribution, or commercial/production use requires prior written permission from the authors.

@@ -659,7 +659,7 @@ accept=".hlsism,.json,.mp4,.mov,.webm,.m4v,.gif,.png,.apng,.jpg,.jpeg">
 <script>
 'use strict';
 window.__HLS_BOOTED = true;
-const APP = { name: 'ism-hls-web-editor', version: '0.9.16' };
+const APP = { name: 'ism-hls-web-editor', version: '0.9.17' };
 
 /* ---------------- credits / links ---------------- */
 const CREDIT = {
@@ -3693,7 +3693,6 @@ audioNextF++;
 }
 var st = document.getElementById('st'), cd = document.getElementById('cd'), cdn = document.getElementById('cdn');
 var ver = (M.app || 'ism-hls-web-editor') + ' v' + (M.version || '') + ' — ' + (M.title || '');
-var pbv = document.getElementById('pbv'); if (pbv) pbv.textContent = 'v' + (M.version || '');
 function bufState(){
 if (useVideo) return loaded ? '' : (failed ? 'video FAILED to load' : 'buffering video…');
 return loaded < frames.length ? 'buffering ' + loaded + ' / ' + frames.length + (failed ? ' (' + failed + ' failed)' : '') : '';
@@ -3807,7 +3806,6 @@ function buildHLSISMPlayer(frames, meta) {
 '#loading{position:fixed;inset:0;z-index:60;background:#0a0d13;display:flex;flex-direction:column;gap:1.1rem;align-items:center;justify-content:center;color:#8b93a7;font:14px system-ui,sans-serif}\n' +
 '#loading .ring{width:44px;height:44px;border-radius:50%;border:3px solid #2f3546;border-top-color:#2090fe;animation:pbspin 1s linear infinite}\n' +
 '@keyframes pbspin{to{transform:rotate(360deg)}}\n' +
-'#pbv{position:fixed;right:8px;bottom:6px;color:#4a5164;font:11px monospace;z-index:5}\n' +
 '</style>\n' +
 '</head>\n' +
 '<body>\n' +
@@ -3832,7 +3830,6 @@ function buildHLSISMPlayer(frames, meta) {
 '<button type="button" id="optAudio" title="Audio output (coming soon)">&#x1F507; audio — off</button>\n' +
 '</div>\n' +
 '<div id="cd"><div id="cdn"></div></div>\n' +
-'<div id="pbv"></div>\n' +
 /* Boot loader: fetch our own URL, then window.stop() as soon as the first
    bytes stream in - stopping the document load is what makes iOS Safari
    render the partial page (the spinner). We then read the whole file from

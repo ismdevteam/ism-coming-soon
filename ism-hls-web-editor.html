@@ -659,7 +659,7 @@ accept=".hlsism,.json,.mp4,.mov,.webm,.m4v,.gif,.png,.apng,.jpg,.jpeg">
 <script>
 'use strict';
 window.__HLS_BOOTED = true;
-const APP = { name: 'ism-hls-web-editor', version: '0.9.17' };
+const APP = { name: 'ism-hls-web-editor', version: '0.9.18' };
 
 /* ---------------- credits / links ---------------- */
 const CREDIT = {
@@ -3552,8 +3552,13 @@ for (f = 0; f < n; f++) { slens[f] = bufs[f] ? bufs[f].length : Math.round(rate 
 var offs = new Array(n + 1), acc = 0;
 for (f = 0; f < n; f++) { offs[f] = acc; acc += slens[f]; }
 offs[n] = acc;
-var XO = Math.min(Math.round(0.020 * rate), 960);
-var XI = Math.min(Math.round(0.029 * rate), 1400);
+/* Ableton Beats-mode style extended slices: each slice reaches XC into its
+   neighbours on both sides (prev tail fades out, next head fades in over the
+   same span) - constant gain sum, no wobble. Lows blend linear (safe for
+   correlated bass), highs with an equal-power sin/cos X shape; the one-pole
+   splitters are pre-charged over 48 warmup samples so the low band does not
+   dip at the boundary. */
+var XC = Math.min(Math.round(0.028 * rate), 1400);
 var mix = ac.createBuffer(ch, total, rate);
 var xo = 1 - Math.exp(-2 * Math.PI * 2000 / rate);
 for (f = 0; f < n; f++) {
@@ -3569,22 +3574,15 @@ for (f = 0; f < n; f++) {
       dst = mix.getChannelData(c);
       var sc = pb.getChannelData(Math.min(c, pb.numberOfChannels - 1));
       src = b.getChannelData(Math.min(c, b.numberOfChannels - 1));
-      /* asymmetric two-band boundary blend: short fade-out (XO) of the
-         previous tail, longer fade-in (XI = 1.45x XO) at the slice start -
-         lows stay linear (constant sum, safe for correlated bass), highs
-         get an equal-power sin/cos X shape. One-poles pre-charged over 48
-         warmup samples so the low band does not drop at the boundary. */
-      var la = sc[slens[f - 1] - XO - 1] || 0, lb = src[0] || 0;
-      for (k = -48; k < XI && k < len; k++) {
+      /* two-band extended-slice boundary blend (see XC note above) */
+      var la = sc[slens[f - 1] - XC - 1] || 0, lb = src[0] || 0;
+      for (k = -48; k < XC && k < len; k++) {
         var ki = k < 0 ? 0 : k;
-        var pi = slens[f - 1] - XO + k; if (pi < 0) pi = 0;
-        var av = sc[pi], bv = src[ki];
+        var av = sc[slens[f - 1] - XC + k], bv = src[ki];
         la += xo * (av - la); lb += xo * (bv - lb);
         if (k < 0) continue;
-        var ko = k < XO ? k : XO;
-        var wo = 1 - ko / XO, wi = k / XI;
-        var ho = Math.cos((Math.PI / 2) * (ko / XO)), hi = Math.sin((Math.PI / 2) * (k / XI));
-        dst[off + k] = la * wo + lb * wi + (av - la) * ho + (bv - lb) * hi;
+        var w = k / XC, ph = (Math.PI / 2) * w;
+        dst[off + k] = la * (1 - w) + lb * w + (av - la) * Math.cos(ph) + (bv - lb) * Math.sin(ph);
       }
     }
   }

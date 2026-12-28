@@ -659,7 +659,7 @@ accept=".hlsism,.json,.mp4,.mov,.webm,.m4v,.gif,.png,.apng,.jpg,.jpeg">
 <script>
 'use strict';
 window.__HLS_BOOTED = true;
-const APP = { name: 'ism-hls-web-editor', version: '0.9.9' };
+const APP = { name: 'ism-hls-web-editor', version: '0.9.10' };
 
 /* ---------------- credits / links ---------------- */
 const CREDIT = {
@@ -3285,7 +3285,7 @@ if (gearEl) gearEl.addEventListener('click', function(e){ e.stopPropagation(); i
 if (setPanel) setPanel.addEventListener('click', function(e){ e.stopPropagation(); });
 if (optMetro) optMetro.addEventListener('change', function(){ if (optMetro.checked) { ensureAudio(); muted = false; } else { muted = true; } poke(); });
 if (optCd) optCd.addEventListener('change', function(){ showCd = optCd.checked; poke(); });
-if (optAudio) optAudio.addEventListener('click', function(e){ e.stopPropagation(); audioOn = !audioOn; if (audioOn) { ensureAudio(); audioBase = -1; }
+if (optAudio) optAudio.addEventListener('click', function(e){ e.stopPropagation(); audioOn = !audioOn; if (audioOn) { ensureAudio(); audioBase = -1; buildMixBuf(); }
  if (optAudio) optAudio.innerHTML = audioOn ? '&#x1F50A; audio — on' : '&#x1F507; audio — off'; poke(); });
 function ensureAudio(){
 if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} }
@@ -3342,12 +3342,123 @@ var uri = audioUri(f); if (!uri) return;
 audioPending[f] = true;
 fetch(uri).then(function(r){ return r.arrayBuffer(); }).then(function(ab){ return ac.decodeAudioData(ab); }).then(function(buf){ audioDecoded[f] = buf; delete audioPending[f]; }).catch(function(){ delete audioPending[f]; });
 }
+/* equal-power crossfade tables (sine fade-in / cosine fade-out) */
+var XF_DUR = 0.010, XF_PTS = 32;
+var XF_IN = new Float32Array(XF_PTS + 1), XF_OUT = new Float32Array(XF_PTS + 1);
+for (var xi = 0; xi <= XF_PTS; xi++) { var xph = (Math.PI / 2) * xi / XF_PTS; XF_IN[xi] = Math.sin(xph); XF_OUT[xi] = Math.cos(xph); }
 function playBuf(f, t){
 var buf = audioDecoded[f]; if (!buf || t < ac.currentTime) return;
-var s2 = ac.createBufferSource(); s2.buffer = buf; s2.connect(clipChan); s2.start(t);
+/* Equal-power crossfade between contiguous 1/24 s slices: this slice starts
+   XF_DUR early with a sine fade-in and gets a cosine fade-out at its tail,
+   overlapping the previous slice's fade-out. The sin/cos pair keeps total
+   power constant (no 24 Hz wobble) while the overlap removes boundary pops. */
+var s2 = ac.createBufferSource(); s2.buffer = buf;
+var g = ac.createGain();
+var d = buf.duration, c = Math.min(XF_DUR, d / 3), t0 = t - c;
+g.gain.setValueCurveAtTime(XF_IN, t0, c);
+g.gain.setValueAtTime(1, t0 + c);
+g.gain.setValueCurveAtTime(XF_OUT, t0 + d - c, c);
+s2.connect(g); g.connect(clipChan);
+s2.start(t0); s2.stop(t0 + d);
+}
+/* ---------- seamless audio: contiguous master buffer + granular OLA playback ---------- */
+/* The per-slice scheduler above is a fallback. This decodes all 1/24 s
+   slices (data: URIs parsed directly - iOS Safari fetch() of data: URLs is
+   unreliable) and concatenates them at their natural sample lengths into
+   one master buffer, with equal-power crossfades rendered offline at each
+   boundary. No 0.5-sample-per-slice drift, no boundary clicks.
+   Playback is granular: 250 ms windows on a 125 ms grid with triangular
+   envelopes that always sum to 1. Neighbouring windows play the SAME
+   master-buffer audio, so the crossfades are inaudible, while the ringing
+   tails mask any scheduling jitter - a late or missed window is covered
+   by its neighbours (polyphonic masking). Show entry uses a sharp 2.5 ms
+   attack so audio starts exactly on time. */
+var mixBuf = null, mixBusy = false, mixBase = -1, mixGrid = -1;
+function stopMix(){ mixBase = -1; mixGrid = -1; }
+function abFromUri(uri){
+if (uri.substr(0, 5) === 'data:') {
+  var comma = uri.indexOf(','), head = uri.substring(0, comma), body = uri.substring(comma + 1);
+  if (head.indexOf(';base64') >= 0) {
+    var bin = atob(body), u8 = new Uint8Array(bin.length);
+    for (var i2 = 0; i2 < bin.length; i2++) u8[i2] = bin.charCodeAt(i2);
+    return u8.buffer;
+  }
+  return new TextEncoder().encode(decodeURIComponent(body)).buffer;
+}
+return fetch(uri).then(function(r){ return r.arrayBuffer(); });
+}
+async function buildMixBuf(){
+if (mixBusy || mixBuf || !ac) return; mixBusy = true;
+try {
+ensureClipChan();
+var n = frames.length, bufs = new Array(n), f;
+for (f = 0; f < n; f++) {
+  bufs[f] = null;
+  var uri = audioUri(f);
+  if (uri) { try { var ab = await abFromUri(uri); bufs[f] = await ac.decodeAudioData(ab); } catch(e){ bufs[f] = null; } }
+  if ((f & 31) === 31) await new Promise(function(r){ setTimeout(r, 0); });
+}
+var rate = ac.sampleRate, ch = 2;
+for (f = 0; f < n; f++) { if (bufs[f]) { rate = bufs[f].sampleRate; ch = bufs[f].numberOfChannels; break; } }
+var slens = new Array(n), total = 0;
+for (f = 0; f < n; f++) { slens[f] = bufs[f] ? bufs[f].length : Math.round(rate / FPS); total += slens[f]; }
+var offs = new Array(n + 1), acc = 0;
+for (f = 0; f < n; f++) { offs[f] = acc; acc += slens[f]; }
+offs[n] = acc;
+var XC = Math.min(Math.round(0.008 * rate), 96);
+var mix = ac.createBuffer(ch, total, rate);
+for (f = 0; f < n; f++) {
+  var b = bufs[f], off = offs[f], len = slens[f], c, k, dst, src;
+  for (c = 0; c < ch; c++) {
+    dst = mix.getChannelData(c);
+    src = b ? b.getChannelData(Math.min(c, b.numberOfChannels - 1)) : null;
+    for (k = 0; k < len; k++) dst[off + k] = src ? src[k] : 0;
+  }
+  if (f > 0 && bufs[f] && bufs[f - 1]) {
+    var pb = bufs[f - 1];
+    for (c = 0; c < ch; c++) {
+      dst = mix.getChannelData(c);
+      var sc = pb.getChannelData(Math.min(c, pb.numberOfChannels - 1));
+      src = b.getChannelData(Math.min(c, b.numberOfChannels - 1));
+      for (k = 0; k < XC && k < len; k++) {
+        var w = k / XC;
+        dst[off + k] = dst[off + k] * w + sc[slens[f - 1] - XC + k] * (1 - w);
+      }
+    }
+  }
+}
+mixBuf = mix;
+} catch (err) { mixBuf = null; }
+mixBusy = false;
+}
+var GRA = 0.125, GRL = 0.25;
+function granPlay(k, t0, fastAttack){
+var src = ac.createBufferSource();
+src.buffer = mixBuf;
+var g = ac.createGain();
+var at = fastAttack ? 0.0025 : GRA;
+g.gain.setValueAtTime(0, t0);
+g.gain.linearRampToValueAtTime(1, t0 + at);
+g.gain.setValueAtTime(1, t0 + GRL - GRA);
+g.gain.linearRampToValueAtTime(0, t0 + GRL);
+src.connect(g); g.connect(clipChan);
+try { src.start(t0, (k * GRA) % mixBuf.duration, GRL); } catch(e){}
+}
+function mixEnsure(base, utcSec){
+if (mixBase !== base) { mixBase = base; mixGrid = -1; }
+var pos = utcSec - base;
+var kMax = Math.ceil((pos + 0.60) / GRA), guard = 0;
+while (mixGrid < kMax && guard++ < 64) {
+  var k = mixGrid + 1;
+  var t0 = ac.currentTime + (base + k * GRA - utcSec);
+  if (t0 > ac.currentTime + 0.005) granPlay(k, t0, k === 0);
+  mixGrid = k;
+}
 }
 function audioTick(){
-if (!AUDIO || !audioOn || !ac || ac.state !== 'running' || !clockSynced) return;
+if (!ac) return;
+if (!audioOn) { stopMix(); return; }
+if (!AUDIO || ac.state !== 'running' || !clockSynced) return;
 ensureClipChan();
 var utc = nowUtc(), utcSec = utc / 1000, base = 0, inShow = false;
 if (anchor === 'local') {
@@ -3365,7 +3476,8 @@ if (pos < showMs) { inShow = true; base = (utc - pos) / 1000; }
 else base = (utc + (periodMs - pos)) / 1000;
 } else { return; }
 if (base !== audioBase) { audioBase = base; audioNextF = 0; }
-if (!inShow) return;
+if (!inShow) { stopMix(); return; }
+if (mixBuf) { mixEnsure(base, utcSec); return; }
 var totalF = frames.length, guard = 0;
 while (guard++ < 96) {
 var f = audioNextF;
@@ -3431,6 +3543,18 @@ requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 `;
+/* Split the huge render JSON into 1 MB data blocks separated by tiny
+   executing scripts. Each executed script is a parser yield point where
+   WebKit gets to paint - without this, iOS Safari shows a black screen
+   until the whole 100 MB+ document has been scanned. */
+function chunkScripts(json) {
+  const CH = 1024 * 1024;
+  let out = '';
+  for (let off = 0; off < json.length; off += CH) {
+    out += '<script type="application/json" data-chunk>' + json.slice(off, off + CH) + '</' + 'script><script>0</' + 'script>';
+  }
+  return out;
+}
 function buildHLSISMPlayer(frames, meta) {
   meta = meta || {};
   const data = {
@@ -3493,7 +3617,7 @@ function buildHLSISMPlayer(frames, meta) {
 '</div>\n' +
 '</div>\n' +
 '<noscript><style>#loading{display:none!important}#jsreq{display:block!important}</style></noscript>\n' +
-'<script>window.__pbWatch=setInterval(function(){if(window.__pbBooted){clearInterval(window.__pbWatch);return;}if(document.readyState!=="loading"){var l=document.getElementById("loading"),j=document.getElementById("jsreq");if(l)l.style.display="none";if(j)j.style.display="block";clearInterval(window.__pbWatch);}},2000);</' + 'script>\n' +
+'<script>window.__pbWatch=setInterval(function(){if(window.__pbBooted){clearInterval(window.__pbWatch);return;}if(window.__pbStream&&!window.__pbStreamDone)return;if(document.readyState!=="loading"){var l=document.getElementById("loading"),j=document.getElementById("jsreq");if(l)l.style.display="none";if(j)j.style.display="block";clearInterval(window.__pbWatch);}},2000);</' + 'script>\n' +
 '<img id="v" alt="" style="display:none"><video id="mv" muted playsinline style="display:none"></video>\n' +
 '<div id="st"></div>\n' +
 '<div id="gear" class="hidden" title="Settings">⚙</div>\n' +
@@ -3504,10 +3628,60 @@ function buildHLSISMPlayer(frames, meta) {
 '<button type="button" id="optAudio" title="Audio output (coming soon)">&#x1F507; audio — off</button>\n' +
 '</div>\n' +
 '<div id="cd"><div id="cdn"></div></div>\n' +
+/* Boot loader: fetch our own URL, then window.stop() as soon as the first
+   bytes stream in - stopping the document load is what makes iOS Safari
+   render the partial page (the spinner). We then read the whole file from
+   the stream, extract the payload between the PBDATA markers, and boot the
+   player. If fetch streaming is unavailable (file://, old Safari), nothing
+   is stopped and the normal parse path below boots the player at
+   DOMContentLoaded. */
 '<script>\n' +
-'var M = ' + json + ';\n' +
-PLAYER_JS +
+'(function(){\n' +
+'if (!window.fetch) return;\n' +
+'function bootFromText(txt){\n' +
+'var MA = "<!--PBDATA-->", MB = "<!--/PBDATA-->";\n' +
+'var a = txt.lastIndexOf(MA), b = txt.lastIndexOf(MB);\n' +
+'if (a < 0 || b <= a) return false;\n' +
+'var j = txt.indexOf(">", a + MA.length) + 1;\n' +
+'var raw = txt.substring(j, b);\n' +
+'raw = raw.split("</" + "script><" + "script>0</" + "script><" + "script type=\\"application/json\\" data-chunk>").join("");\n' +
+'var cut = raw.indexOf("<");\n' +
+'if (cut >= 0) raw = raw.substring(0, cut);\n' +
+'__pbPlayer(JSON.parse(raw));\n' +
+'return true;\n' +
+'}\n' +
+'function fullFetch(){\n' +
+'fetch(location.href).then(function(r){\n' +
+'if (!r.ok) throw new Error("http " + r.status);\n' +
+'return r.text();\n' +
+'}).then(function(txt){\n' +
+'window.__pbStreamDone = true;\n' +
+'if (!window.__pbBooted) { try { bootFromText(txt); } catch(e){} }\n' +
+'}).catch(function(){ window.__pbStreamDone = true; });\n' +
+'}\n' +
+'window.__pbStream = true;\n' +
+'window.__pbStreamDone = false;\n' +
+'fetch(location.href).then(function(r){\n' +
+'if (!r.ok) throw new Error("http " + r.status);\n' +
+'try { window.stop(); } catch(e){}\n' +
+'window.__pbStopped = true;\n' +
+'return r.text();\n' +
+'}).then(function(txt){\n' +
+'window.__pbStreamDone = true;\n' +
+'if (!window.__pbBooted) { try { bootFromText(txt); } catch(e){} }\n' +
+'}).catch(function(){\n' +
+'if (window.__pbStopped) fullFetch();\n' +
+'else { window.__pbStream = false; window.__pbStreamDone = true; }\n' +
+'});\n' +
+'})();\n' +
 '<\/script>\n' +
+'<script>\n' +
+'function __pbPlayer(M) {\n' +
+PLAYER_JS +
+'\n}\n' +
+'<\/script>\n' +
+'<!--PBDATA-->' + chunkScripts(json) + '<!--/PBDATA-->\n' +
+'<script>if(!window.__pbBooted){try{__pbPlayer(JSON.parse(Array.prototype.map.call(document.querySelectorAll("script[data-chunk]"),function(s){return s.textContent;}).join("")))}catch(e){}}<\/script>\n' +
 '</body>\n' +
 '</html>\n';
 }

@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ISM Audio Timestretcher — Beats Mode 1/128 Slicer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d0f14;
+    color: #e8eaf0;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    padding: 2rem;
+    line-height: 1.5;
+  }
+  .app { max-width: 1200px; margin: 0 auto; }
+  header { margin-bottom: 1.5rem; }
+
+  /* ---------------- menubar (ism-hls-web-editor style) ---------------- */
+  #menubar {
+    display: flex; align-items: center; gap: .2rem;
+    background: #15181f; border: 1px solid #2a2f3a; border-radius: 12px;
+    padding: .25rem .5rem; margin-bottom: 1.25rem;
+  }
+  #menubar .brand {
+    display: flex; align-items: center; gap: .5rem; font-weight: 700; font-size: .85rem;
+    margin-right: 1rem; letter-spacing: .02em; color: inherit;
+  }
+  #menubar .brand .logo-dot { object-fit: cover; 
+    width: 18px; height: 18px; border-radius: 50%;
+    background: linear-gradient(135deg, #3b82f6, #a78bfa);
+  }
+  .menu-root { position: relative; }
+  .menu-root > button {
+    background: none; border: none; color: #e8eaf0; font-size: .83rem;
+    padding: .45rem .7rem; border-radius: 6px; cursor: pointer; font-family: inherit;
+  }
+  .menu-root > button:hover, .menu-root.open > button { background: #1e232d; }
+  .menu-root.open > button { color: #60a5fa; }
+  .menu-pop {
+    position: absolute; top: 100%; left: 0; min-width: 260px;
+    background: #15181f; border: 1px solid #2a2f3a; border-radius: 10px;
+    box-shadow: 0 14px 34px rgba(0,0,0,.55); padding: .3rem; display: none;
+    z-index: 300;
+  }
+  .menu-root.open .menu-pop { display: block; }
+  .menu-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 1.2rem;
+    padding: .38rem .65rem; border-radius: 6px; cursor: pointer; font-size: .83rem; color: #e8eaf0;
+  }
+  .menu-item:hover:not(.disabled) { background: #2563eb; color: #fff; }
+  .menu-item.disabled { color: #5b6474; opacity: .5; cursor: not-allowed; }
+  .menu-item .sc { font-family: ui-monospace, monospace; font-size: .7rem; opacity: .75; }
+  .menu-sep { height: 1px; background: #2a2f3a; margin: .3rem .5rem; }
+  .menu-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .1em; color: #5b6474; padding: .3rem .65rem .1rem; }
+  #menubar .right { margin-left: auto; display: flex; align-items: center; gap: .6rem; }
+  #projectNameTag { font-size: .78rem; color: #8b95a8; }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 1.6rem;
+    align-items: flex-end;
+    background: #15181f;
+    border: 1px solid #2a2f3a;
+    border-radius: 14px;
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .control { display: flex; flex-direction: column; gap: 0.35rem; min-width: 140px; }
+  .control label {
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em;
+    color: #8b95a8; font-weight: 600; white-space: nowrap;
+  }
+  .control label small { color: #5b6474; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .control input[type="range"] { width: 220px; accent-color: #3b82f6; }
+  .control input[type="number"] {
+    width: 100px; background: #0d0f14; border: 1px solid #2a2f3a; color: #e8eaf0;
+    border-radius: 8px; padding: 0.35rem 0.5rem; font-size: 0.9rem;
+  }
+  .control input[type="number"]:disabled { opacity: 0.4; }
+  .inputRow { display: flex; align-items: center; gap: 0.45rem; }
+  .buttons { flex-direction: row; gap: 0.6rem; flex-wrap: wrap; }
+  button {
+    background: #1e3a5f; color: #60a5fa; border: 1px solid #2563eb;
+    border-radius: 10px; padding: 0.6rem 1.1rem; font-size: 0.88rem; font-weight: 700;
+    cursor: pointer; transition: background 0.15s; white-space: nowrap;
+  }
+  button:hover { background: #254a7a; }
+  button:active { transform: scale(0.98); }
+  button.rst { background: #2a1e3f; color: #a78bfa; border-color: #7c3aed; padding: 0.35rem 0.6rem; font-size: 0.78rem; }
+  button.rst:hover { background: #3a2a5a; }
+  .wavName { font-size: 0.82rem; color: #c9d1d9; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  canvas {
+    width: 100%; height: auto; display: block;
+    border-radius: 14px; border: 1px solid #2a2f3a;
+    background: #0d0f14; margin-bottom: 1rem;
+  }
+
+  .info {
+    display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem;
+    font-size: 0.8rem; color: #8b95a8;
+    background: #15181f; border: 1px solid #2a2f3a;
+    border-radius: 12px; padding: 0.9rem 1.2rem; margin-bottom: 1.25rem;
+  }
+  .info b { color: #c9d1d9; font-weight: 600; }
+  .info span { white-space: nowrap; }
+
+  /* ---------------- modal ---------------- */
+  .modalOverlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.6);
+    display: none; align-items: center; justify-content: center; z-index: 500;
+  }
+  .modalOverlay.open { display: flex; }
+  .modal {
+    background: #15181f; border: 1px solid #2a2f3a; border-radius: 14px;
+    padding: 1.5rem 1.75rem; width: 480px; max-width: 92vw; max-height: 85vh; overflow-y: auto;
+  }
+  .modal h2 { font-size: 1.05rem; margin-bottom: 1rem; }
+  .modal .field { display: flex; flex-direction: column; gap: .3rem; margin-bottom: .9rem; }
+  .modal .field label { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: #8b95a8; font-weight: 600; }
+  .modal .field input {
+    background: #0d0f14; border: 1px solid #2a2f3a; color: #e8eaf0;
+    border-radius: 8px; padding: 0.4rem 0.55rem; font-size: 0.9rem;
+  }
+  .modal .row { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1.1rem; }
+  .modal ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: .85rem; color: #8b95a8; }
+  .modal b { color: #c9d1d9; }
+  .modal code {
+    background: #0d0f14; padding: 0.1rem 0.35rem; border-radius: 4px;
+    color: #79c0ff; font-size: 0.8rem;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div id="menubar">
+    <span class="brand"><img class="logo-dot" src="data:image/png;base64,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" alt="">ISM Audio Timestretcher</span>
+    <div class="menu-root" data-menu>
+      <button>File</button>
+      <div class="menu-pop">
+        <div class="menu-item" data-cmd="openWav">Open WAV…<span class="sc">Ctrl+O</span></div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" data-cmd="projectSettings">Project Settings…</div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" data-cmd="saveProject">Save Project<span class="sc">Ctrl+S</span></div>
+        <div class="menu-item" data-cmd="saveProjectAs">Save As…<span class="sc">Ctrl+Shift+S</span></div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" data-cmd="loadPreset">Load Preset…</div>
+        <div class="menu-item" data-cmd="savePreset">Save Preset</div>
+        <div class="menu-item" data-cmd="savePresetAs">Save As… Preset</div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" data-cmd="exportWav">Export WAV…</div>
+      </div>
+    </div>
+    <div class="menu-root" data-menu>
+      <button>Help</button>
+      <div class="menu-pop">
+        <div class="menu-item" data-cmd="about">About</div>
+      </div>
+    </div>
+    <div class="right">
+      <span id="projectNameTag">untitled</span>
+    </div>
+  </div>
+
+  <input type="file" id="fileWav" accept="audio/*" hidden>
+  <input type="file" id="filePreset" accept=".json,application/json" hidden>
+
+  <section class="controls">
+    <div class="control buttons">
+      <button id="play">▶ Play</button>
+      <button id="stop">■ Stop</button>
+    </div>
+    <div class="control">
+      <label>WAV file</label>
+      <span class="wavName" id="wavName">none loaded</span>
+    </div>
+    <div class="control">
+      <label for="tempo">
+        Tempo — <span id="tempoVal">120.0</span> BPM
+        <small id="defaultHint">(default 120.0)</small>
+      </label>
+      <div class="inputRow">
+        <input type="range" id="tempo" min="80" max="160" step="0.1" value="120">
+        <button class="rst" data-rst="tempo" title="Reset tempo to Original Loop BPM">⟲ Rst</button>
+      </div>
+    </div>
+    <div class="control">
+      <label for="origBpm">Original loop BPM</label>
+      <div class="inputRow">
+        <input type="number" id="origBpm" value="120" min="20" max="400" step="0.1">
+        <button class="rst" data-rst="origBpm" title="Reset to 120">⟲ Rst</button>
+      </div>
+    </div>
+    <div class="control">
+      <label for="preOffset">Pre offset (ms) <small>audio before slice</small></label>
+      <div class="inputRow">
+        <input type="number" id="preOffset" value="0" min="0" step="0.1">
+        <button class="rst" data-rst="preOffset" title="Reset to 0">⟲ Rst</button>
+      </div>
+    </div>
+    <div class="control">
+      <label for="antiClick">Anti-click fade (ms)</label>
+      <div class="inputRow">
+        <input type="number" id="antiClick" value="1.5" min="0.1" step="0.1">
+        <button class="rst" data-rst="antiClick" title="Reset to 1.5">⟲ Rst</button>
+      </div>
+    </div>
+    <div class="control">
+      <label for="loopOverlap">Loop next-pass offset (ms)</label>
+      <div class="inputRow">
+        <input type="number" id="loopOverlap" value="2.0" min="0.1" step="0.1">
+        <button class="rst" data-rst="loopOverlap" title="Reset to 2.0">⟲ Rst</button>
+      </div>
+    </div>
+    <div class="control">
+      <label for="fadeOutOverlap">Outgoing fade-out length (ms)</label>
+      <div class="inputRow">
+        <input type="number" id="fadeOutOverlap" value="2.0" min="0.1" step="0.1">
+        <button class="rst" data-rst="fadeOutOverlap" title="Reset to 2.0">⟲ Rst</button>
+      </div>
+    </div>
+    <div class="control">
+      <label for="postOffset">Post offset (ms) <small>audio after slice</small></label>
+      <div class="inputRow">
+        <input type="number" id="postOffset" value="0" min="0" step="0.1">
+        <button class="rst" data-rst="postOffset" title="Reset to 0">⟲ Rst</button>
+      </div>
+    </div>
+  </section>
+
+  <canvas id="wave" width="1200" height="200"></canvas>
+
+  <section class="info" id="info">Load a WAV to begin (File → Open WAV…).</section>
+
+  <!-- Project settings modal -->
+  <div class="modalOverlay" id="psOverlay">
+    <div class="modal">
+      <h2>Project Settings</h2>
+      <div class="field">
+        <label for="psName">Project name</label>
+        <input type="text" id="psName" value="untitled">
+      </div>
+      <div class="row">
+        <button id="psCancel">Cancel</button>
+        <button id="psSave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- About modal -->
+  <div class="modalOverlay" id="aboutOverlay">
+    <div class="modal">
+      <h2>About ISM Audio Timestretcher</h2>
+      <p style="margin-bottom:.9rem"><b>ISM Audio Timestretcher</b> <span id="aboutVer"></span></p>
+      <p style="margin-bottom:.9rem">HLS(ISM) — HeadLighterSYNC toolset</p>
+      <p style="margin-bottom:.9rem"><b>Authors:</b><br>Ilia Sokolov &lt;sokoloviv@icloud.com&gt;<br>Ilya Morozov &lt;ismdevteam@gmail.com&gt;</p>
+      <p style="margin-bottom:.9rem"><b>Team / beta:</b> ismdevteam@gmail.com</p>
+      <p style="margin-bottom:.9rem"><b>Project:</b> <a href="https://github.com/ismdevteam" target="_blank" rel="noopener" style="color:#79c0ff">https://github.com/ismdevteam</a></p>
+      <p style="margin-bottom:.9rem"><b>Source:</b> <a href="https://github.com/ismdevteam/ism-coming-soon/blob/main/ism-audio-timestretcher.html" target="_blank" rel="noopener" style="color:#79c0ff">github.com/ismdevteam/ism-coming-soon</a></p>
+      <p style="margin-bottom:.9rem"><b>Web:</b> <a href="https://ismdevteam.github.io/ism-coming-soon/ism-audio-timestretcher.html" target="_blank" rel="noopener" style="color:#79c0ff">ismdevteam.github.io/ism-coming-soon/ism-audio-timestretcher.html</a></p>
+      <h2 style="margin-top:1.4rem">How the click-free stretching works</h2>
+      <ul>
+        <li><b>Slice grid.</b> The buffer is cut every <code>1/128</code> note of the <i>original</i> BPM: <code>(60 / originalBPM) / 32</code> seconds per slice. For a 120 BPM loop this is 15.625 ms.</li>
+        <li><b>Target duration.</b> Each slice must fill <code>(60 / targetBPM) / 32</code> seconds. At 80 BPM that's 23.4375 ms → longer than the slice → <b>LOOP</b>. At 160 BPM it's 11.71875 ms → shorter → <b>TRUNCATE</b>.</li>
+        <li><b>Anti-click fade.</b> Every slice edge gets a fade-in and fade-out of this length (default 1.5 ms). This is what kills the clicks at slice boundaries and at truncation points.</li>
+        <li><b>Loop next-pass offset.</b> When a slice must be looped, the next pass starts this many ms <i>before</i> the previous pass ends (default 2 ms). Larger values give a longer, softer crossfade; too large and you’ll hear the previous pass’s tail.</li>
+        <li><b>Outgoing fade-out length.</b> The outgoing pass fades to zero over this many ms, ending exactly at its slice end (default 2 ms). Set this equal to the next-pass offset for a textbook linear crossfade; mismatched values create a small dip or bump.</li>
+        <li><b>Pre/Post offset (ms).</b> Takes extra audio from the original track immediately before / after each slice and treats the whole <code>pre|slice|post</code> region as one slice: the anti-click fade-in/out move to the extended region's edges, and in loop mode the extended region is what loops. The slice part always stays on its accurate frame time — the pre part plays before it. Default 0 ms = exact legacy behavior. Offsets are clamped at buffer start/end.</li>
+        <li><b>Lookahead scheduler.</b> A 25 ms timer books audio sources up to 120 ms ahead on the sample-accurate <code>AudioContext.currentTime</code> clock. Never schedule “at now” — always ahead.</li>
+        <li><b>24 fps visuals.</b> <code>requestAnimationFrame</code> drives the playhead; drawing is throttled to 24 fps and the position comes from the audio clock, not frame count.</li>
+        <li><b>Controls.</b> Mouse wheel steps any numeric input by its native step (Shift = ×10). Arrow keys: plain = ±1, Shift = ±10, Alt = ±0.1. Each <b>⟲ Rst</b> button resets its input to the default value.</li>
+      </ul>
+      <div class="row">
+        <button id="aboutClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const APP = { name: 'ism-hls-audio-timestretcher', version: '0.0.1' };
+  const CREDIT = {
+    authors: [
+      'Ilia Sokolov <sokoloviv@icloud.com>',
+      'Ilya Morozov <ismdevteam@gmail.com>'
+    ],
+    team: 'ismdevteam@gmail.com',
+    org: 'https://github.com/ismdevteam',
+    source: 'https://github.com/ismdevteam/ism-coming-soon/blob/main/ism-audio-timestretcher.html',
+    web: 'https://ismdevteam.github.io/ism-coming-soon/ism-audio-timestretcher.html'
+  };
+
+  // ------------------------------------------------------------------
+  // DOM
+  // ------------------------------------------------------------------
+  const fileWavInput       = document.getElementById('fileWav');
+  const filePresetInput    = document.getElementById('filePreset');
+  const wavNameEl          = document.getElementById('wavName');
+  const projectNameTag     = document.getElementById('projectNameTag');
+  const tempoSlider        = document.getElementById('tempo');
+  const tempoVal           = document.getElementById('tempoVal');
+  const defaultHint        = document.getElementById('defaultHint');
+  const origBpmInput       = document.getElementById('origBpm');
+  const antiClickInput     = document.getElementById('antiClick');
+  const loopOverlapInput   = document.getElementById('loopOverlap');
+  const fadeOutOverlapInput= document.getElementById('fadeOutOverlap');
+  const preOffsetInput     = document.getElementById('preOffset');
+  const postOffsetInput    = document.getElementById('postOffset');
+  const playBtn            = document.getElementById('play');
+  const stopBtn            = document.getElementById('stop');
+  const canvas             = document.getElementById('wave');
+  const g2d                = canvas.getContext('2d');
+  const info               = document.getElementById('info');
+  const psOverlay          = document.getElementById('psOverlay');
+  const psName             = document.getElementById('psName');
+  const aboutOverlay       = document.getElementById('aboutOverlay');
+
+  // ------------------------------------------------------------------
+  // Constants
+  // ------------------------------------------------------------------
+  const SUBDIV        = 128;           // 1/128 note = 1/32 beat
+  const LOOKAHEAD     = 0.12;          // seconds scheduled ahead
+  const INTERVAL_MS   = 25;            // scheduler wake-up
+  const FRAME_MS      = 1000 / 24;     // 24 fps visual throttle
+  const SLIDER_MIN    = 80;
+  const SLIDER_MAX    = 160;
+
+  const DEFAULTS = {
+    origBpm: 120,
+    antiClick: 1.5,
+    loopOverlap: 2.0,
+    fadeOutOverlap: 2.0,
+    preOffset: 0,
+    postOffset: 0
+  };
+
+  // ------------------------------------------------------------------
+  // State
+  // ------------------------------------------------------------------
+  let ctx = null;            // AudioContext
+  let master = null;         // master GainNode
+  let buffer = null;         // decoded AudioBuffer
+  let audioFileName = null;  // name of the loaded WAV/MP3
+  let peaks = null;          // Float32Array of waveform peaks
+  let slices = [];           // [{startSample, endSample, start, end, dur}]
+  let slicesOriginalBPM = 0; // which originalBPM the current slices[] were built for
+
+  let projectName = 'untitled';
+  let lastProjectFileName = null;   // last file name used by Save Project
+  let lastPresetFileName = null;    // last file name used by Save Preset
+
+  let originalBPM = DEFAULTS.origBpm;
+  let tempoBPM = DEFAULTS.origBpm;
+  let antiClickMs = DEFAULTS.antiClick;
+  let loopOverlapMs = DEFAULTS.loopOverlap;
+  let fadeOutOverlapMs = DEFAULTS.fadeOutOverlap;
+  let preOffsetMs = DEFAULTS.preOffset;
+  let postOffsetMs = DEFAULTS.postOffset;
+
+  let playing = false;
+  let nextSliceTime = 0;
+  let currentSliceIndex = 0;
+  let events = [];
+  let schedulerTimer = null;
+  let rafId = null;
+  let lastDraw = 0;
+
+  // ms inputs whose maximum = full audio length once loaded
+  const dynamicMaxInputs = [antiClickInput, loopOverlapInput, fadeOutOverlapInput, preOffsetInput, postOffsetInput];
+
+  // 1/128 note duration in seconds at a given BPM
+  const sliceDurAt = bpm => (60 / bpm) / 32;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  // ------------------------------------------------------------------
+  // AudioContext / master
+  // ------------------------------------------------------------------
+  function ensureCtx() {
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createGain();
+      master.gain.value = 0.9;
+      master.connect(ctx.destination);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Slicing: fixed 1/128 grid of the original tempo
+  // ------------------------------------------------------------------
+  function buildSlices() {
+    if (!buffer) return;
+    const sr = buffer.sampleRate;
+    const dur = sliceDurAt(originalBPM);
+    const total = buffer.length;
+    slices = [];
+    let i = 0;
+    while (i < 100000) {
+      const s = Math.round(i * dur * sr);
+      if (s >= total) break;
+      const e = Math.min(Math.round((i + 1) * dur * sr), total);
+      if (e <= s) break;
+      slices.push({
+        startSample: s,
+        endSample: e,
+        start: s / sr,
+        end: e / sr,
+        dur: (e - s) / sr
+      });
+      i++;
+    }
+    slicesOriginalBPM = originalBPM;
+    currentSliceIndex = 0;
+  }
+
+  // ------------------------------------------------------------------
+  // Waveform peaks (computed once after load)
+  // ------------------------------------------------------------------
+  function computePeaks() {
+    const bins = 1200;
+    const data = buffer.getChannelData(0);
+    const block = Math.max(1, Math.floor(data.length / bins));
+    peaks = new Float32Array(bins);
+    for (let b = 0; b < bins; b++) {
+      let m = 0;
+      const s = b * block;
+      const e = Math.min(s + block, data.length);
+      for (let i = s; i < e; i++) {
+        const v = data[i] < 0 ? -data[i] : data[i];
+        if (v > m) m = v;
+      }
+      peaks[b] = m;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Play one pass of a slice with a linear fade-in / fade-out envelope.
+  // Core anti-click primitive. actx/dest let the same code run in an
+  // OfflineAudioContext for Export WAV.
+  // ------------------------------------------------------------------
+  function playPass(actx, dest, slice, when, playDur, fadeIn, fadeOut) {
+    const src = actx.createBufferSource();
+    src.buffer = buffer;
+
+    const g = actx.createGain();
+    const maxF = playDur * 0.45;
+    const fi = Math.max(0.0001, Math.min(fadeIn,  maxF));
+    const fo = Math.max(0.0001, Math.min(fadeOut, maxF));
+
+    const t0 = when;
+    const t1 = when + fi;
+    const t2 = when + Math.max(fi + 0.0001, playDur - fo);
+    const t3 = when + playDur;
+
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(1, t1);
+    g.gain.setValueAtTime(1, t2);
+    g.gain.linearRampToValueAtTime(0, t3);
+
+    src.connect(g);
+    g.connect(dest);
+
+    // duration + tiny tail so the source outlives the fade-to-zero
+    src.start(t0, slice.start, playDur + 0.0005);
+    src.stop(t3 + 0.01);
+  }
+
+  // ------------------------------------------------------------------
+  // Schedule one target slice.
+  //   targetDur <= slice.dur  → TRUNCATE (single pass, anti-click fades)
+  //   targetDur >  slice.dur  → LOOP with crossfaded passes
+  // ------------------------------------------------------------------
+  function scheduleSlice(actx, dest, slice, when, targetDur) {
+    const origDur = slice.dur;
+    const AC = antiClickMs / 1000;
+    const LO = loopOverlapMs / 1000;
+    const FO = fadeOutOverlapMs / 1000;
+
+    // ---- TRUNCATE / EXACT ----
+    if (targetDur <= origDur + 1e-6) {
+      const f = Math.min(AC, targetDur * 0.4);
+      playPass(actx, dest, slice, when, targetDur, f, f);
+      return;
+    }
+
+    // ---- LOOP WITH CROSSFADE ----
+    // Next pass starts `overlap` before this pass would naturally end.
+    const overlap = Math.min(LO, origDur * 0.45);
+    const step = origDur - overlap;
+
+    let k = 0;
+    const SAFETY = 200;
+    while (k < SAFETY) {
+      const startTime = when + k * step;
+      const remaining = targetDur - k * step;
+      if (remaining <= 1e-6) break;
+
+      const playDur = Math.min(origDur, remaining);
+      const isFirst = (k === 0);
+      const isLast  = remaining <= origDur + 1e-6;
+
+      // First pass fades in from silence with anti-click.
+      // Later passes fade in over the overlap region (crossfade hand-off).
+      const fadeIn = isFirst
+        ? Math.min(AC, playDur * 0.4)
+        : Math.min(overlap, playDur * 0.4);
+
+      // Last pass fades out to silence with anti-click.
+      // Earlier passes fade out over the configurable outgoing length.
+      const fadeOut = isLast
+        ? Math.min(AC, playDur * 0.4)
+        : Math.min(FO, playDur * 0.4);
+
+      playPass(actx, dest, slice, startTime, playDur, fadeIn, fadeOut);
+
+      if (isLast) break;
+      k++;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Pre/post offset wrapper.
+  // When pre/post are > 0, each slice is extended into "pre|slice|post"
+  // and the whole extended region is scheduled as ONE unit: it starts
+  // preSec earlier, and the slice part still lands on its accurate
+  // frame time. With 0/0 this reduces exactly to scheduleSlice().
+  // ------------------------------------------------------------------
+  function scheduleExtendedSlice(actx, dest, slice, when, targetDur) {
+    const preSec = preOffsetMs / 1000;
+    const postSec = postOffsetMs / 1000;
+    if (preSec <= 0 && postSec <= 0) {
+      scheduleSlice(actx, dest, slice, when, targetDur);
+      return;
+    }
+    const sr = buffer.sampleRate;
+    const extStart = Math.max(0, slice.startSample - Math.round(preSec * sr)) / sr;
+    const extEnd = Math.min(buffer.length, slice.endSample + Math.round(postSec * sr)) / sr;
+    const extSlice = { start: extStart, end: extEnd, dur: extEnd - extStart };
+    // fade-in / fade-out now happen at the edges of the extended region,
+    // while the slice part keeps its exact target duration and position
+    scheduleSlice(actx, dest, extSlice, when - (slice.start - extStart), (slice.start - extStart) + targetDur + (extEnd - slice.end));
+  }
+
+  // ------------------------------------------------------------------
+  // Lookahead scheduler (metronome.js pattern)
+  // ------------------------------------------------------------------
+  function schedulerTick() {
+    if (!playing || !ctx || !slices.length) return;
+    const now = ctx.currentTime;
+    const targetDur = sliceDurAt(tempoBPM);
+
+    while (nextSliceTime < now + LOOKAHEAD) {
+      const slice = slices[currentSliceIndex];
+      if (!slice) break;
+
+      scheduleExtendedSlice(ctx, master, slice, nextSliceTime, targetDur);
+
+      events.push({
+        time: nextSliceTime,
+        dur: targetDur,
+        index: currentSliceIndex,
+        origDur: slice.dur
+      });
+
+      nextSliceTime += targetDur;
+      currentSliceIndex++;
+      if (currentSliceIndex >= slices.length) currentSliceIndex = 0;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // rAF loop: scheduler + 24 fps visual
+  // ------------------------------------------------------------------
+  function rafLoop(ts) {
+    if (!playing) return;
+
+    schedulerTick();
+
+    const now = ctx.currentTime;
+    while (events.length && events[0].time + events[0].dur < now) {
+      events.shift();
+    }
+
+    if (ts - lastDraw >= FRAME_MS) {
+      drawVisual(now);
+      lastDraw = ts;
+    }
+
+    rafId = requestAnimationFrame(rafLoop);
+  }
+
+  // ------------------------------------------------------------------
+  // Transport
+  // ------------------------------------------------------------------
+  async function play() {
+    if (!buffer) { info.textContent = '⚠ Load a WAV file first (File → Open WAV…).'; return; }
+    if (playing) return;
+
+    ensureCtx();
+    await ctx.resume();
+
+    // If the original BPM changed while we were playing/stopped, rebuild slices now.
+    if (slicesOriginalBPM !== originalBPM) {
+      buildSlices();
+      drawWaveform();
+    }
+
+    playing = true;
+    events = [];
+    currentSliceIndex = 0;
+    nextSliceTime = ctx.currentTime + 0.06;
+
+    const t = ctx.currentTime;
+    master.gain.cancelScheduledValues(t);
+    master.gain.setValueAtTime(0.9, t);
+
+    origBpmInput.disabled = true;
+
+    schedulerTimer = setInterval(schedulerTick, INTERVAL_MS);
+    rafId = requestAnimationFrame(rafLoop);
+    schedulerTick();
+  }
+
+  function stop() {
+    if (!playing) return;
+    playing = false;
+
+    if (schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = null; }
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+
+    if (ctx && master) {
+      const t = ctx.currentTime;
+      if (master.gain.cancelAndHoldAtTime) {
+        master.gain.cancelAndHoldAtTime(t);
+      } else {
+        master.gain.cancelScheduledValues(t);
+        master.gain.setValueAtTime(master.gain.value, t);
+      }
+      master.gain.linearRampToValueAtTime(0, t + 0.03);
+    }
+
+    events = [];
+    origBpmInput.disabled = false;
+    drawWaveform();
+    updateInfo(ctx ? ctx.currentTime : 0);
+  }
+
+  // ------------------------------------------------------------------
+  // Default-value hint next to tempo label
+  // ------------------------------------------------------------------
+  function updateDefaultHint() {
+    const d = clamp(originalBPM, SLIDER_MIN, SLIDER_MAX);
+    defaultHint.textContent = `(default ${d.toFixed(1)})`;
+  }
+
+  // ------------------------------------------------------------------
+  // Dynamic maxima for ms inputs = full audio length
+  // ------------------------------------------------------------------
+  function updateDynamicMaxima() {
+    const ms = buffer ? Math.floor(buffer.duration * 1000) : '';
+    dynamicMaxInputs.forEach(el => {
+      if (buffer) el.max = String(ms); else el.removeAttribute('max');
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Drawing
+  // ------------------------------------------------------------------
+  function drawWaveform() {
+    const W = canvas.width, H = canvas.height;
+    g2d.clearRect(0, 0, W, H);
+    g2d.fillStyle = '#0d0f14';
+    g2d.fillRect(0, 0, W, H);
+
+    if (!peaks) return;
+
+    const mid = H / 2;
+    const bins = peaks.length;
+    const bw = W / bins;
+    g2d.fillStyle = '#3b82f6';
+    for (let b = 0; b < bins; b++) {
+      const h = peaks[b] * mid * 0.92;
+      g2d.fillRect(b * bw, mid - h, Math.max(1, bw), h * 2);
+    }
+
+    // slice grid lines
+    if (slices.length) {
+      const total = slices.length;
+      for (let i = 0; i <= total; i += 8) {
+        const x = (i / total) * W;
+        const major = (i % 32 === 0);
+        g2d.strokeStyle = major
+          ? 'rgba(139,149,168,0.45)'
+          : 'rgba(139,149,168,0.12)';
+        g2d.lineWidth = major ? 1 : 0.5;
+        g2d.beginPath();
+        g2d.moveTo(x, 0);
+        g2d.lineTo(x, H);
+        g2d.stroke();
+      }
+    }
+  }
+
+  function highlight(ev, now) {
+    const W = canvas.width, H = canvas.height;
+    const total = slices.length;
+    const slice = slices[ev.index];
+    if (!slice) return;
+
+    const progress = Math.max(0, Math.min(1, (now - ev.time) / ev.dur));
+    const elapsed  = progress * ev.dur;
+
+    let contentPos;
+    if (ev.dur <= slice.dur + 1e-6) {
+      contentPos = Math.min(elapsed, slice.dur);
+    } else {
+      contentPos = elapsed % slice.dur;
+    }
+
+    const x0 = (ev.index / total) * W;
+    const x1 = ((ev.index + 1) / total) * W;
+
+    g2d.fillStyle = 'rgba(52,211,153,0.28)';
+    g2d.fillRect(x0, 0, x1 - x0, H);
+
+    const px = x0 + (contentPos / slice.dur) * (x1 - x0);
+    g2d.strokeStyle = '#f472b6';
+    g2d.lineWidth = 2;
+    g2d.beginPath();
+    g2d.moveTo(px, 0);
+    g2d.lineTo(px, H);
+    g2d.stroke();
+  }
+
+  function drawVisual(now) {
+    drawWaveform();
+    if (events.length && events[0].time <= now) {
+      highlight(events[0], now);
+    }
+    updateInfo(now);
+  }
+
+  function updateInfo(now) {
+    if (!buffer) { info.textContent = 'Load a WAV to begin (File → Open WAV…).'; return; }
+
+    const targetDur = sliceDurAt(tempoBPM);
+    const origDur   = sliceDurAt(originalBPM);
+    const mode = targetDur > origDur + 1e-6
+      ? 'LOOP (slow → slice loops with crossfade)'
+      : 'TRUNCATE (fast → slice cut with fade-out)';
+
+    const loopLen = slices.length * targetDur;
+    const cur = (events.length && events[0].time <= now)
+      ? events[0].index
+      : currentSliceIndex;
+
+    info.innerHTML =
+      `<span><b>Buffer:</b> ${buffer.duration.toFixed(2)} s</span>` +
+      `<span><b>Slices:</b> ${slices.length} (1/128 @ ${originalBPM} BPM)</span>` +
+      `<span><b>Original slice:</b> ${(origDur * 1000).toFixed(2)} ms</span>` +
+      `<span><b>Target slice:</b> ${(targetDur * 1000).toFixed(2)} ms</span>` +
+      `<span><b>Mode:</b> ${mode}</span>` +
+      `<span><b>Loop length:</b> ${loopLen.toFixed(2)} s</span>` +
+      `<span><b>Current slice:</b> ${cur + 1}/${slices.length}</span>` +
+      `<span><b>Anti-click:</b> ${antiClickMs.toFixed(2)} ms</span>` +
+      `<span><b>Loop overlap:</b> ${loopOverlapMs.toFixed(2)} ms</span>` +
+      `<span><b>Fade-out:</b> ${fadeOutOverlapMs.toFixed(2)} ms</span>` +
+      `<span><b>Pre offset:</b> ${preOffsetMs.toFixed(2)} ms</span>` +
+      `<span><b>Post offset:</b> ${postOffsetMs.toFixed(2)} ms</span>`;
+  }
+
+  // ------------------------------------------------------------------
+  // File loading
+  // ------------------------------------------------------------------
+  async function loadAudioFile(file) {
+    try {
+      const ab = await file.arrayBuffer();
+      ensureCtx();
+      buffer = await ctx.decodeAudioData(ab);
+      audioFileName = file.name;
+      wavNameEl.textContent = file.name;
+      buildSlices();
+      computePeaks();
+      drawWaveform();
+      updateDynamicMaxima();
+
+      // Natural playback speed = original BPM. Sync slider if not playing.
+      if (!playing) {
+        const target = clamp(originalBPM, SLIDER_MIN, SLIDER_MAX);
+        tempoSlider.value = target;
+        tempoBPM = target;
+        tempoVal.textContent = tempoBPM.toFixed(1);
+      }
+      updateInfo(ctx.currentTime);
+    } catch (err) {
+      info.textContent = 'Decode error: ' + err.message;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Settings <-> UI
+  // ------------------------------------------------------------------
+  function readSettings() {
+    return {
+      originalBPM: originalBPM,
+      tempoBPM: tempoBPM,
+      antiClickMs: antiClickMs,
+      loopOverlapMs: loopOverlapMs,
+      fadeOutOverlapMs: fadeOutOverlapMs,
+      preOffsetMs: preOffsetMs,
+      postOffsetMs: postOffsetMs
+    };
+  }
+
+  function applySettings(s) {
+    if (!s || typeof s !== 'object') return;
+
+    if (isFinite(+s.originalBPM) && +s.originalBPM > 0) {
+      originalBPM = +s.originalBPM;
+      origBpmInput.value = originalBPM;
+      updateDefaultHint();
+    }
+    if (isFinite(+s.tempoBPM) && +s.tempoBPM > 0) {
+      tempoBPM = clamp(+s.tempoBPM, SLIDER_MIN, SLIDER_MAX);
+      tempoSlider.value = tempoBPM;
+      tempoVal.textContent = tempoBPM.toFixed(1);
+    }
+    if (isFinite(+s.antiClickMs) && +s.antiClickMs > 0) {
+      antiClickMs = +s.antiClickMs;
+      antiClickInput.value = antiClickMs;
+    }
+    if (isFinite(+s.loopOverlapMs) && +s.loopOverlapMs > 0) {
+      loopOverlapMs = +s.loopOverlapMs;
+      loopOverlapInput.value = loopOverlapMs;
+    }
+    if (isFinite(+s.fadeOutOverlapMs) && +s.fadeOutOverlapMs > 0) {
+      fadeOutOverlapMs = +s.fadeOutOverlapMs;
+      fadeOutOverlapInput.value = fadeOutOverlapMs;
+    }
+    if (isFinite(+s.preOffsetMs) && +s.preOffsetMs >= 0) {
+      preOffsetMs = +s.preOffsetMs;
+      preOffsetInput.value = preOffsetMs;
+    }
+    if (isFinite(+s.postOffsetMs) && +s.postOffsetMs >= 0) {
+      postOffsetMs = +s.postOffsetMs;
+      postOffsetInput.value = postOffsetMs;
+    }
+
+    if (!playing && buffer && isFinite(+s.originalBPM)) {
+      buildSlices();
+      drawWaveform();
+    }
+    updateInfo(ctx ? ctx.currentTime : 0);
+  }
+
+  // ------------------------------------------------------------------
+  // Download helper
+  // ------------------------------------------------------------------
+  function downloadBlob(blob, filename) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  const bytesToBase64 = bytes => {
+    let bin = '';
+    const CH = 0x8000;
+    for (let i = 0; i < bytes.length; i += CH) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    }
+    return btoa(bin);
+  };
+
+  const base64ToBytes = b64 => {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  };
+
+  const sanitizeFilePart = s => (s || 'untitled').replace(/[^\w\-. ]+/g, '_').trim() || 'untitled';
+
+  // ------------------------------------------------------------------
+  // Project / preset save & load
+  // ------------------------------------------------------------------
+  // encode AudioBuffer back to WAV bytes (PCM 16-bit) with a LIST INFO
+  // metadata chunk (INAM = title, ISFT = APP name + version)
+  function audioBufferToWavBytes(abuf, metaTitle) {
+    const numCh = Math.min(2, abuf.numberOfChannels);
+    const sr = abuf.sampleRate;
+    const len = abuf.length;
+    const bytesPerSample = 2;
+    const blockAlign = numCh * bytesPerSample;
+    const dataSize = len * blockAlign;
+
+    const enc = s => new Uint8Array(String(s).split('').map(c => c.charCodeAt(0) & 0xff));
+    const sub = (id, text) => {
+      const d = enc(text);
+      const b = new Uint8Array(8 + d.length + (d.length & 1));
+      b.set(enc(id), 0);
+      new DataView(b.buffer).setUint32(4, d.length, true);
+      b.set(d, 8);
+      return b;
+    };
+    const infoBodyParts = [
+      sub('INAM', metaTitle || ''),
+      sub('ISFT', APP.name + ' ' + APP.version)
+    ];
+    const infoBodyLen = infoBodyParts.reduce((n, p) => n + p.length, 0);
+    const list = new Uint8Array(12 + infoBodyLen);
+    list.set(enc('LIST'), 0);
+    new DataView(list.buffer).setUint32(4, 4 + infoBodyLen, true);
+    list.set(enc('INFO'), 8);
+    let loff = 12;
+    infoBodyParts.forEach(p => { list.set(p, loff); loff += p.length; });
+
+    const out = new ArrayBuffer(44 + list.length + 8 + dataSize);
+    const dv = new DataView(out);
+    const wstr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+    wstr(0, 'RIFF'); dv.setUint32(4, 36 + list.length + 8 + dataSize, true); wstr(8, 'WAVE');
+    wstr(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+    dv.setUint16(22, numCh, true); dv.setUint32(24, sr, true);
+    dv.setUint32(28, sr * blockAlign, true); dv.setUint16(32, blockAlign, true);
+    dv.setUint16(34, 16, true);
+    new Uint8Array(out).set(list, 44);
+    const dataHdr = 44 + list.length;
+    wstr(dataHdr, 'data'); dv.setUint32(dataHdr + 4, dataSize, true);
+    const chans = [];
+    for (let c = 0; c < numCh; c++) chans.push(abuf.getChannelData(c));
+    let off = dataHdr + 8;
+    for (let i = 0; i < len; i++) {
+      for (let c = 0; c < numCh; c++) {
+        let v = Math.max(-1, Math.min(1, chans[c][i]));
+        dv.setInt16(off, v < 0 ? v * 0x8000 : v * 0x7FFF, true);
+        off += 2;
+      }
+    }
+    return new Uint8Array(out);
+  }
+
+  function saveProject(as) {
+    const proj = {
+      app: 'timestretcher',
+      type: 'project',
+      version: 1,
+      savedAt: new Date().toISOString(),
+      name: projectName,
+      settings: readSettings()
+    };
+    if (buffer && audioFileName) {
+      proj.audio = {
+        name: audioFileName,
+        mime: 'audio/wav',
+        dataBase64: bytesToBase64(audioBufferToWavBytes(buffer))
+      };
+    }
+    let fname = lastProjectFileName;
+    if (as || !fname) {
+      const entered = prompt('Save project as:', fname || (sanitizeFilePart(projectName) + '.tsproj.json'));
+      if (entered === null) return;
+      fname = entered.trim() || (sanitizeFilePart(projectName) + '.tsproj.json');
+    }
+    lastProjectFileName = fname;
+    downloadBlob(new Blob([JSON.stringify(proj)], { type: 'application/json' }), fname);
+  }
+
+  function savePreset(as) {
+    const preset = {
+      app: 'timestretcher',
+      type: 'preset',
+      version: 1,
+      savedAt: new Date().toISOString(),
+      settings: readSettings()
+    };
+    let fname = lastPresetFileName;
+    if (as || !fname) {
+      const entered = prompt('Save preset as:', fname || 'preset.tspreset.json');
+      if (entered === null) return;
+      fname = entered.trim() || 'preset.tspreset.json';
+    }
+    lastPresetFileName = fname;
+    downloadBlob(new Blob([JSON.stringify(preset)], { type: 'application/json' }), fname);
+  }
+
+  async function loadPresetFile(file) {
+    try {
+      const data = JSON.parse(await file.text());
+      const settings = data && data.settings ? data.settings : data;
+      if (!settings || typeof settings !== 'object') throw new Error('not a preset file');
+      applySettings(settings);
+      lastPresetFileName = file.name;
+      updateInfo(ctx ? ctx.currentTime : 0);
+    } catch (err) {
+      info.textContent = 'Preset load error: ' + err.message;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Export WAV: offline-render the whole buffer at the current tempo
+  // and input values, then download as WAV.
+  // Rendered in chunks: a single OfflineAudioContext with thousands of
+  // BufferSources never finishes in Chromium, so each chunk gets its
+  // own context and the PCM results are concatenated.
+  // ------------------------------------------------------------------
+  const EXPORT_CHUNK = 400; // slices per offline render
+
+  async function exportWav() {
+    if (!buffer) { info.textContent = '⚠ Load a WAV file first (File → Open WAV…).'; return; }
+    stop();
+
+    info.textContent = 'Rendering WAV offline…';
+    const targetDur = sliceDurAt(tempoBPM);
+    if (slicesOriginalBPM !== originalBPM) buildSlices();
+    const sr = buffer.sampleRate;
+    const numCh = Math.min(2, buffer.numberOfChannels);
+    const totalLen = Math.ceil(slices.length * targetDur * sr);
+    const outBuf = ctx.createBuffer
+      ? new AudioBuffer({ numberOfChannels: numCh, length: totalLen, sampleRate: sr })
+      : ctx.createBuffer(numCh, totalLen, sr);
+
+    let doneSlices = 0;
+    let outOffset = 0;
+    while (doneSlices < slices.length) {
+      const n = Math.min(EXPORT_CHUNK, slices.length - doneSlices);
+      const chunkDur = n * targetDur;
+      const offline = new OfflineAudioContext(numCh, Math.ceil(chunkDur * sr) + 64, sr);
+      const dest = offline.createGain();
+      dest.gain.value = 0.9;
+      dest.connect(offline.destination);
+
+      let when = 0;
+      for (let i = 0; i < n; i++) {
+        scheduleExtendedSlice(offline, dest, slices[doneSlices + i], when, targetDur);
+        when += targetDur;
+      }
+
+      const rendered = await offline.startRendering();
+      const frames = Math.min(rendered.length, totalLen - outOffset);
+      for (let c = 0; c < numCh; c++) {
+        outBuf.copyToChannel ? outBuf.copyToChannel(rendered.getChannelData(c).subarray(0, frames), c, outOffset)
+                             : outBuf.getChannelData(c).set(rendered.getChannelData(c).subarray(0, frames), outOffset);
+      }
+      outOffset += frames;
+      doneSlices += n;
+      info.textContent = `Rendering WAV offline… ${doneSlices}/${slices.length} slices`;
+    }
+
+    const fname = sanitizeFilePart(projectName) + '-' + tempoBPM.toFixed(1) + 'bpm.wav';
+    const bytes = audioBufferToWavBytes(outBuf, fname.replace(/\.wav$/i, ''));
+    downloadBlob(new Blob([bytes], { type: 'audio/wav' }), fname);
+    info.textContent = `Exported ${fname} (${(bytes.length / 1048576).toFixed(2)} MB, ${outBuf.duration.toFixed(2)} s).`;
+    updateInfo(ctx ? ctx.currentTime : 0);
+  }
+
+  // ------------------------------------------------------------------
+  // Menu
+  // ------------------------------------------------------------------
+  document.querySelectorAll('[data-menu]').forEach(root => {
+    const btn = root.querySelector('button');
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      document.querySelectorAll('.menu-root.open').forEach(r => { if (r !== root) r.classList.remove('open'); });
+      root.classList.toggle('open');
+    });
+  });
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.menu-root.open').forEach(r => r.classList.remove('open'));
+  });
+  document.querySelectorAll('.menu-item').forEach(item => {
+    item.addEventListener('click', e => {
+      e.stopPropagation();
+      item.closest('.menu-root').classList.remove('open');
+      runCmd(item.dataset.cmd);
+    });
+  });
+
+  function runCmd(cmd) {
+    switch (cmd) {
+      case 'openWav': fileWavInput.click(); break;
+      case 'projectSettings':
+        psName.value = projectName;
+        psOverlay.classList.add('open');
+        break;
+      case 'saveProject': saveProject(false); break;
+      case 'saveProjectAs': saveProject(true); break;
+      case 'loadPreset': filePresetInput.click(); break;
+      case 'savePreset': savePreset(false); break;
+      case 'savePresetAs': savePreset(true); break;
+      case 'exportWav': exportWav(); break;
+      case 'about': aboutOverlay.classList.add('open'); break;
+    }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'o') { e.preventDefault(); fileWavInput.click(); }
+    else if (k === 's') { e.preventDefault(); saveProject(e.shiftKey); }
+  });
+
+  document.getElementById('psSave').addEventListener('click', () => {
+    projectName = (psName.value || 'untitled').trim() || 'untitled';
+    projectNameTag.textContent = projectName;
+    psOverlay.classList.remove('open');
+  });
+  document.getElementById('psCancel').addEventListener('click', () => psOverlay.classList.remove('open'));
+  document.getElementById('aboutClose').addEventListener('click', () => aboutOverlay.classList.remove('open'));
+  [psOverlay, aboutOverlay].forEach(ov => {
+    ov.addEventListener('click', e => { if (e.target === ov) ov.classList.remove('open'); });
+  });
+
+  // ------------------------------------------------------------------
+  // Events
+  // ------------------------------------------------------------------
+  fileWavInput.addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (file) await loadAudioFile(file);
+    fileWavInput.value = '';
+  });
+
+  filePresetInput.addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (file) await loadPresetFile(file);
+    filePresetInput.value = '';
+  });
+
+  tempoSlider.addEventListener('input', () => {
+    tempoBPM = parseFloat(tempoSlider.value);
+    tempoVal.textContent = tempoBPM.toFixed(1);
+    updateInfo(ctx ? ctx.currentTime : 0);
+  });
+
+  origBpmInput.addEventListener('input', () => {
+    const v = parseFloat(origBpmInput.value);
+    if (!isFinite(v) || v <= 0) return;
+    originalBPM = v;
+    updateDefaultHint();
+
+    if (!playing) {
+      if (buffer) {
+        buildSlices();
+        drawWaveform();
+      }
+      // New default → move slider to match while stopped.
+      const target = clamp(originalBPM, SLIDER_MIN, SLIDER_MAX);
+      tempoSlider.value = target;
+      tempoBPM = target;
+      tempoVal.textContent = tempoBPM.toFixed(1);
+    }
+    updateInfo(ctx ? ctx.currentTime : 0);
+  });
+
+  antiClickInput.addEventListener('input', () => {
+    const v = parseFloat(antiClickInput.value);
+    if (isFinite(v) && v > 0) {
+      antiClickMs = v;
+      updateInfo(ctx ? ctx.currentTime : 0);
+    }
+  });
+
+  loopOverlapInput.addEventListener('input', () => {
+    const v = parseFloat(loopOverlapInput.value);
+    if (isFinite(v) && v > 0) {
+      loopOverlapMs = v;
+      updateInfo(ctx ? ctx.currentTime : 0);
+    }
+  });
+
+  fadeOutOverlapInput.addEventListener('input', () => {
+    const v = parseFloat(fadeOutOverlapInput.value);
+    if (isFinite(v) && v > 0) {
+      fadeOutOverlapMs = v;
+      updateInfo(ctx ? ctx.currentTime : 0);
+    }
+  });
+
+  preOffsetInput.addEventListener('input', () => {
+    const v = parseFloat(preOffsetInput.value);
+    if (isFinite(v) && v >= 0) {
+      preOffsetMs = v;
+      updateInfo(ctx ? ctx.currentTime : 0);
+    }
+  });
+
+  postOffsetInput.addEventListener('input', () => {
+    const v = parseFloat(postOffsetInput.value);
+    if (isFinite(v) && v >= 0) {
+      postOffsetMs = v;
+      updateInfo(ctx ? ctx.currentTime : 0);
+    }
+  });
+
+  // Per-input Rst buttons
+  document.querySelectorAll('button.rst[data-rst]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const which = btn.dataset.rst;
+      if (which === 'tempo') {
+        const target = clamp(originalBPM, SLIDER_MIN, SLIDER_MAX);
+        tempoSlider.value = target;
+        tempoBPM = target;
+        tempoVal.textContent = tempoBPM.toFixed(1);
+      } else if (which === 'origBpm') {
+        originalBPM = DEFAULTS.origBpm;
+        origBpmInput.value = originalBPM;
+        updateDefaultHint();
+        if (!playing && buffer) { buildSlices(); drawWaveform(); }
+        if (!playing) {
+          const target = clamp(originalBPM, SLIDER_MIN, SLIDER_MAX);
+          tempoSlider.value = target;
+          tempoBPM = target;
+          tempoVal.textContent = tempoBPM.toFixed(1);
+        }
+      } else {
+        const map = {
+          antiClick: [antiClickInput, v => { antiClickMs = v; }],
+          loopOverlap: [loopOverlapInput, v => { loopOverlapMs = v; }],
+          fadeOutOverlap: [fadeOutOverlapInput, v => { fadeOutOverlapMs = v; }],
+          preOffset: [preOffsetInput, v => { preOffsetMs = v; }],
+          postOffset: [postOffsetInput, v => { postOffsetMs = v; }]
+        };
+        const entry = map[which];
+        if (entry) {
+          entry[0].value = DEFAULTS[which];
+          entry[1](DEFAULTS[which]);
+        }
+      }
+      updateInfo(ctx ? ctx.currentTime : 0);
+    });
+  });
+
+  playBtn.addEventListener('click', play);
+  stopBtn.addEventListener('click', stop);
+
+  // ------------------------------------------------------------------
+  // Mouse wheel + arrow-key value editing for all numeric inputs/sliders.
+  // Wheel: one native step per notch (Shift = x10).
+  // Arrows: Up/Down = ±1, Shift+Up/Down = ±10, Alt+Up/Down = ±0.1.
+  // ------------------------------------------------------------------
+  function stepInput(el, delta) {
+    const step = parseFloat(el.step) || 1;
+    const min = parseFloat(el.min);
+    const max = parseFloat(el.max);
+    let v = (parseFloat(el.value) || 0) + delta;
+    if (isFinite(min)) v = Math.max(min, v);
+    if (isFinite(max)) v = Math.min(max, v);
+    el.value = String(Math.round(v * 1000) / 1000);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  const steppableInputs = [
+    tempoSlider, origBpmInput, antiClickInput,
+    loopOverlapInput, fadeOutOverlapInput, preOffsetInput, postOffsetInput
+  ];
+
+  steppableInputs.forEach(el => {
+    el.addEventListener('wheel', e => {
+      e.preventDefault();
+      const base = (parseFloat(el.step) || 1) * (e.shiftKey ? 10 : 1);
+      stepInput(el, (e.deltaY < 0 ? 1 : -1) * base);
+    }, { passive: false });
+
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      let step = 1;
+      if (e.shiftKey) step = 10;
+      else if (e.altKey) step = 0.1;
+      stepInput(el, (e.key === 'ArrowUp' ? 1 : -1) * step);
+    });
+  });
+
+  // ------------------------------------------------------------------
+  // Init
+  // ------------------------------------------------------------------
+  updateDefaultHint();
+  const aboutVer = document.getElementById('aboutVer');
+  if (aboutVer) aboutVer.textContent = 'v' + APP.version;
+  drawWaveform();
+})();
+</script>
+</body>
+</html>

@@ -659,7 +659,7 @@ accept=".hlsism,.json,.mp4,.mov,.webm,.m4v,.gif,.png,.apng,.jpg,.jpeg">
 <script>
 'use strict';
 window.__HLS_BOOTED = true;
-const APP = { name: 'ism-hls-web-editor', version: '0.9.20' };
+const APP = { name: 'ism-hls-web-editor', version: '0.9.21' };
 
 /* ---------------- credits / links ---------------- */
 const CREDIT = {
@@ -711,6 +711,15 @@ return (v > 0 ? '+' : '') + v + '%';
 const LS_KEY = 'ism-hls-web-editor-state-v3';
 const LS_KEY_PREV = 'ism-hls-web-editor-state-v2';
 const IDB_NAME = 'ism-hls-web-editor';
+/* Audio splice defaults, from the ism-audio-timestretcher preset
+   (woman_standup_10s_240f.tspreset.json). Configurable per project in
+   File → Project Settings; stored in project files and passed into every
+   render so the player splices exactly like the timestretcher. The
+   timestretcher's "original loop BPM" is the project BPM. */
+const AUDIO_DEFAULTS = { preMs: 2, antiClickMs: 1.5, loopOverlapMs: 2, fadeOutMs: 2, postMs: 0 };
+function audioSplice() {
+return Object.assign({}, AUDIO_DEFAULTS, S.project.audio || {});
+}
 const IDB_VERSION = 3;
 const IDB_HANDLE_STORE = 'handles';
 const IDB_MEDIA_STORE = 'media';
@@ -729,7 +738,8 @@ syncSec: 16,
 syncBars: 2,
 notes: '',
 timeMode: 'seconds',
-snapBeats: false
+snapBeats: false,
+audio: Object.assign({}, AUDIO_DEFAULTS)
 },
 saveDirHandle: null,
 savePath: '',
@@ -2155,7 +2165,8 @@ syncSec: S.project.syncSec,
 syncBars: S.project.syncBars,
 notes: S.project.notes,
 timeMode: S.project.timeMode,
-snapBeats: S.project.snapBeats
+snapBeats: S.project.snapBeats,
+audio: Object.assign({}, AUDIO_DEFAULTS, S.project.audio || {})
 },
 playlist: S.playlist.map(function (it) {
 return {
@@ -2393,6 +2404,13 @@ S.project.syncBars = (p.syncBars === 1 || p.syncBars === 2 || p.syncBars === 4) 
 S.project.notes   = p.notes != null ? p.notes : S.project.notes;
 if (p.timeMode) S.project.timeMode = p.timeMode;
 if (p.snapBeats != null) S.project.snapBeats = !!p.snapBeats;
+if (p.audio && typeof p.audio === 'object') {
+S.project.audio = Object.assign({}, AUDIO_DEFAULTS);
+['preMs', 'antiClickMs', 'loopOverlapMs', 'fadeOutMs', 'postMs'].forEach(function (k) {
+var v = parseFloat(p.audio[k]);
+if (isFinite(v) && v >= 0) S.project.audio[k] = v;
+});
+}
 syncProjectUI();
 scheduleLSSave();
 }
@@ -2444,6 +2462,14 @@ const html =
 '<select id="psSync"></select>' +
 '<span id="psSyncHint" style="font-size:.68rem;color:var(--hl-muted)"></span>' +
 '</div>' +
+'<div class="menu-sep" style="margin:.4rem 0"></div>' +
+'<div class="menu-label">Audio — render / playback splice (ism-audio-timestretcher)</div>' +
+'<div class="field"><label>Pre offset (ms) <span style="text-transform:none;color:var(--hl-muted)">audio before slice</span></label><input type="number" id="psAudioPre" value="' + (S.project.audio && S.project.audio.preMs != null ? S.project.audio.preMs : AUDIO_DEFAULTS.preMs) + '" min="0" step="0.1"></div>' +
+'<div class="field"><label>Post offset (ms) <span style="text-transform:none;color:var(--hl-muted)">audio after slice</span></label><input type="number" id="psAudioPost" value="' + (S.project.audio && S.project.audio.postMs != null ? S.project.audio.postMs : AUDIO_DEFAULTS.postMs) + '" min="0" step="0.1"></div>' +
+'<div class="field"><label>Anti-click fade (ms)</label><input type="number" id="psAudioAc" value="' + (S.project.audio && S.project.audio.antiClickMs != null ? S.project.audio.antiClickMs : AUDIO_DEFAULTS.antiClickMs) + '" min="0.1" step="0.1"></div>' +
+'<div class="field"><label>Loop next-pass offset (ms)</label><input type="number" id="psAudioLo" value="' + (S.project.audio && S.project.audio.loopOverlapMs != null ? S.project.audio.loopOverlapMs : AUDIO_DEFAULTS.loopOverlapMs) + '" min="0.1" step="0.1"></div>' +
+'<div class="field"><label>Outgoing fade-out length (ms)</label><input type="number" id="psAudioFo" value="' + (S.project.audio && S.project.audio.fadeOutMs != null ? S.project.audio.fadeOutMs : AUDIO_DEFAULTS.fadeOutMs) + '" min="0.1" step="0.1"></div>' +
+'<p style="font-size:.7rem;color:var(--hl-muted);margin:-.2rem 0 .6rem">Original loop BPM = project BPM (' + (S.project.bpm || 120) + '). Values are stored in the project file and baked into every render\'s audio meta.</p>' +
 '<div class="field"><label>Notes</label><textarea id="psNotes" rows="3">' + escapeHtml(S.project.notes) + '</textarea></div>' +
 '<p style="font-size:.75rem;color:var(--hl-muted)">All settings are stored with the project and restored from localStorage on reload.</p>';
 openModal('Project Settings', html);
@@ -2477,6 +2503,17 @@ if (S.project.timeMode === 'beats') S.project.syncBars = v || 2; else S.project.
 scheduleLSSave();
 });
 document.getElementById('psNotes').addEventListener('input', function (e) { S.project.notes = e.target.value; scheduleLSSave(); });
+[['psAudioPre', 'preMs', 0], ['psAudioPost', 'postMs', 0], ['psAudioAc', 'antiClickMs', 0.1], ['psAudioLo', 'loopOverlapMs', 0.1], ['psAudioFo', 'fadeOutMs', 0.1]].forEach(function (cfg) {
+var el = document.getElementById(cfg[0]);
+if (!el) return;
+el.addEventListener('input', function (e) {
+var v = parseFloat(e.target.value);
+if (!isFinite(v) || v < cfg[2]) return;
+if (!S.project.audio) S.project.audio = Object.assign({}, AUDIO_DEFAULTS);
+S.project.audio[cfg[1]] = v;
+scheduleLSSave();
+});
+});
 }
 /* ================================================================
 RENDER ENGINE: APNG / GIF / MP4 / HLSISM / HTML
@@ -3063,12 +3100,6 @@ async function captureClipAudioRealtime(it, onStatus) {
     v.onerror = function () { if (!done) { done = true; clearTimeout(to); resolve(null); } };
   });
 }
-/* Audio splice defaults from the ism-audio-timestretcher preset
-   (woman_standup_10s_240f.tspreset.json): each 1/FPS slice reaches 2 ms
-   into the source before its frame, 0 ms after, with a 1.5 ms anti-click
-   fade at each extended-region edge. Rendered output carries these in the
-   audio meta so the player splices exactly like the timestretcher. */
-const AUDIO_SPLICE = { preMs: 2, postMs: 0, acMs: 1.5 };
 async function buildAudioSlices(plan, FPS, onStatus) {
   const decoded = [];
   let any = false;
@@ -3100,8 +3131,9 @@ async function buildAudioSlices(plan, FPS, onStatus) {
       if (buf) {
         const sr = buf.sampleRate, nCh = Math.min(2, buf.numberOfChannels);
         const L = Math.max(1, Math.round(sr / FPS));
-        const pre = Math.round(AUDIO_SPLICE.preMs / 1000 * sr);
-        const post = Math.round(AUDIO_SPLICE.postMs / 1000 * sr);
+        const aset = audioSplice();
+        const pre = Math.round(aset.preMs / 1000 * sr);
+        const post = Math.round(aset.postMs / 1000 * sr);
         for (let f = 0; f < n; f++) {
           const s0 = Math.max(0, Math.min(buf.length - 1, Math.round((ts + f / FPS) * sr) - pre));
           const chans = [];
@@ -3141,7 +3173,7 @@ async function renderHLSISM(W, H, Q) {
       if (audioChunks[i]) audioFiles.push({ name: 'audio/frame_' + String(i + 1).padStart(4, '0') + '.wav', data: audioChunks[i] });
     }
   }
-  const playerHtml = buildHLSISMPlayer(frameUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), audio: audioChunks ? Object.assign({ mode: 'files', prefix: 'audio/frame_', pad: 4, ext: '.wav' }, AUDIO_SPLICE) : null });
+  const playerHtml = buildHLSISMPlayer(frameUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), audio: audioChunks ? (function (aset) { return { mode: 'files', prefix: 'audio/frame_', pad: 4, ext: '.wav', preMs: aset.preMs, postMs: aset.postMs, acMs: aset.antiClickMs, loopMs: aset.loopOverlapMs, foMs: aset.fadeOutMs }; })(audioSplice()) : null });
   const enc = new TextEncoder();
   const files = [
     { name: 'index.html', data: enc.encode(playerHtml) },
@@ -3168,7 +3200,7 @@ async function renderHTML(W, H, Q) {
   const audioChunks = await buildAudioSlices(buildRenderPlan(), 24, function (t) { E.rdStatus.textContent = t; });
   const audioMeta = audioChunks ? audioChunks.map(function (c) { return c ? 'data:audio/wav;base64,' + u8ToBase64(c) : null; }) : null;
   if (audioMeta) E.rdProg.style.width = '99%';
-  const playerHtml = buildHLSISMPlayer(dataUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), audio: audioMeta ? Object.assign({ mode: 'data', chunks: audioMeta }, AUDIO_SPLICE) : null });
+  const playerHtml = buildHLSISMPlayer(dataUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), audio: audioMeta ? (function (aset) { return { mode: 'data', chunks: audioMeta, preMs: aset.preMs, postMs: aset.postMs, acMs: aset.antiClickMs, loopMs: aset.loopOverlapMs, foMs: aset.fadeOutMs }; })(audioSplice()) : null });
   const blob = new Blob([playerHtml], { type: 'text/html' });
   const name = (S.project.title || 'render').replace(/[^\w\-]+/g, '_') + '.html';
   await saveOrDownload(name, blob, false);
@@ -3839,14 +3871,38 @@ function showUserManual() {
     '· <b>Notes</b> — a private sticky note saved with the project.</p>' +
     H('6. Rendering (File → Render As…)') +
     '<p>· <b>HTML (single-file)</b> — one portable .html file with everything inside. Works offline from USB or file://, no video decoder needed, frame-accurate 24 fps. Easiest to share; larger file.<br>' +
-    '· <b>HLSISM package (.hlsism)</b> — a ZIP (index.html + frame images + project.json). Lightweight, and can be re-opened in the editor.<br>' +
+    '· <b>HLSISM package (.hlsism)</b> — a ZIP (index.html + src/frame_*.jpg + audio/frame_*.wav + project.json). Lightweight, and can be re-opened in the editor.<br>' +
     '· <b>MP4/WebM</b> and <b>APNG</b> — for debugging/preview only; they do <b>not</b> play in sync across screens.<br>' +
     '· <b>Quality / size</b> — 100% is best quality; lower values make smaller files (useful for long shows). The default can be changed in Edit → Preferences → Render.<br>' +
     '· The status line shows progress, e.g. “4416 frames / 24 fps = 184 s total”.</p>' +
+    H('6½. Audio engine — how the sound is sliced (ism-audio-timestretcher)') +
+    '<p>During render, each clip\'s audio track is cut on the same 24 fps grid as the pictures: one <b>slice</b> per frame. Every slice is exported with extra audio around it, and the player splices the slices exactly like the <b>ism-audio-timestretcher</b> tool — one BufferSource per extended region, linear fades, overlapping regions simply summed on the master bus at 0.9 gain, scheduled 120 ms ahead on the audio clock. No doubles, no FX.</p>' +
+    '<svg viewBox="0 0 720 240" width="100%" style="background:#0b0e14;border:1px solid #2f3546;border-radius:8px;margin:.4rem 0" xmlns="http://www.w3.org/2000/svg">' +
+    '<text x="10" y="18" fill="#8b93a7" font-size="11">one slice-clip = "pre | slice | post" — the slice part always starts exactly on its frame time</text>' +
+    '<rect x="60" y="60" width="90" height="46" fill="rgba(77,227,227,.15)" stroke="#4de3e3" stroke-dasharray="4 3"/>' +
+    '<rect x="150" y="60" width="300" height="46" fill="rgba(32,144,254,.22)" stroke="#2090fe"/>' +
+    '<rect x="450" y="60" width="90" height="46" fill="rgba(77,227,227,.15)" stroke="#4de3e3" stroke-dasharray="4 3"/>' +
+    '<polygon points="60,60 78,60 78,106 60,106" fill="rgba(255,255,255,.30)"/>' +
+    '<polygon points="540,60 522,60 522,106 540,106" fill="rgba(255,255,255,.30)"/>' +
+    '<text x="105" y="86" fill="#4de3e3" font-size="11" text-anchor="middle">pre</text>' +
+    '<text x="300" y="86" fill="#e7eaf2" font-size="12" text-anchor="middle">slice = 1/24 s frame audio</text>' +
+    '<text x="495" y="86" fill="#4de3e3" font-size="11" text-anchor="middle">post</text>' +
+    '<line x1="150" y1="40" x2="150" y2="120" stroke="#f472b6" stroke-width="1.5"/>' +
+    '<polygon points="150,120 146,112 154,112" fill="#f472b6"/>' +
+    '<text x="150" y="134" fill="#f472b6" font-size="11" text-anchor="middle">frame time (exact)</text>' +
+    '<text x="66" y="52" fill="#e7eaf2" font-size="10">fade-in</text>' +
+    '<text x="498" y="52" fill="#e7eaf2" font-size="10">fade-out</text>' +
+    '<text x="60" y="156" fill="#8b93a7" font-size="10">⟵ pre offset (ms) — audio taken from before the slice</text>' +
+    '<text x="60" y="172" fill="#8b93a7" font-size="10">post offset (ms) — audio taken from after the slice ⟶</text>' +
+    '<text x="60" y="194" fill="#8b93a7" font-size="10">▲▼ anti-click fade (ms) — linear fade at each region edge (clamp: 45% of region)</text>' +
+    '<text x="60" y="214" fill="#8b93a7" font-size="10">loop mode (slice shorter than its frame slot): next pass starts "loop next-pass offset" before the previous pass ends,</text>' +
+    '<text x="60" y="228" fill="#8b93a7" font-size="10">while the outgoing pass fades over "outgoing fade-out length"; set both equal for a textbook crossfade. Original loop BPM = project BPM.</text>' +
+    '</svg>' +
+    '<p>All five values are configured in <b>File → Project Settings → Audio</b> (defaults: pre 2 ms, post 0 ms, anti-click 1.5 ms, loop next-pass 2 ms, outgoing fade-out 2 ms), stored in the project file, and baked into every render. In the common case (video audio at the project BPM) slices are never shorter than their slot, so loop-mode values do not engage.</p>' +
     H('7. The rendered player (what your screens show)') +
     '<p>· On open it quietly syncs its clock (three quick checks with the internet clock), then joins the show exactly on time. Before that you see a spinner or a short syncing message.<br>' +
     '· Moving the mouse (or touching) shows a small status text top-left and a <b>⚙ settings</b> icon top-right; both hide after 3 seconds.<br>' +
-    '· <b>⚙ Settings</b>: <i>metronome click</i> (a soft tick on every beat — off unless enabled), <i>countdown before next screening</i> (big numbers between repeats — off by default, otherwise a black screen), and an <i>audio</i> switch (off by default) that plays the clip sound in sync: during rendering the sound is cut into 1/24-second pieces — one per frame, the same way the pictures are cut — and each piece is started at its exact frame time, so the sound stays glued to the picture on every screen. On iOS and phones, sound starts after you tap the screen once (browsers require it); the hardware silent switch still overrides it.<br>' +
+    '· <b>⚙ Settings</b>: <i>metronome click</i> (a soft tick on every beat — off unless enabled), <i>countdown before next screening</i> (big numbers between repeats — off by default, otherwise a black screen), and an <i>audio</i> switch (off by default) that plays the clip sound in sync: each 1/24-second slice is rendered with its configured pre/post offsets and anti-click fades (ism-audio-timestretcher splice, see "6½. Audio engine") and scheduled at its exact frame time, so the sound stays glued to the picture on every screen. On iOS and phones, sound starts after you tap the screen once (browsers require it); the hardware silent switch still overrides it.<br>' +
     '· Clicking the screen only requests fullscreen — it never changes settings.<br>' +
     '· On a phone, “Add to Home Screen” then launch from the icon to play fullscreen without browser buttons.</p>' +
     H('8. Playing in sync on many screens — tips') +

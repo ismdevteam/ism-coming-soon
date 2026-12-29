@@ -27,7 +27,9 @@ Every screen that opens a rendered player derives the **same timeline from the s
    fade-in |← pre offset →|  slice = 1/24 s frame audio  |← post offset →| fade-out
    ```
 
-   The five splice values (pre offset, post offset, anti-click fade, loop next-pass offset, outgoing fade-out) are configured in **File → Project Settings → Audio** (defaults 2 / 0 / 1.5 / 2 / 2 ms), stored in the project file, and baked into every render. When a slice is shorter than its frame slot (e.g. audio slower than the project BPM) it loops with the crossfade formed by the two loop values. The original loop BPM is the project BPM.
+   The five splice values (pre offset, post offset, anti-click fade, loop next-pass offset, outgoing fade-out) are configured in **File → Project Settings → Audio** (defaults 15 / 0 / 7.5 / 3 / 3 ms), stored in the project file, and baked into every render. When a slice is shorter than its frame slot (e.g. audio slower than the project BPM) it loops with the crossfade formed by the two loop values. The original loop BPM is the project BPM.
+
+   The WebAudio graph is built resiliently: the gain channels are always verified against the live `AudioContext` and rebuilt if the context was (re)created or resumed after a user gesture, so enabling audio from the settings panel starts the sound immediately — no page reload needed.
 
 Because synchronization is a function of the wall clock — not of the network — the same files run from a USB stick or a local folder with no connectivity at all.
 

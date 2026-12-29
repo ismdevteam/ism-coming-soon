@@ -661,7 +661,7 @@ accept=".hlsism,.json,.mp4,.mov,.webm,.m4v,.gif,.png,.apng,.jpg,.jpeg">
 <script>
 'use strict';
 window.__HLS_BOOTED = true;
-const APP = { name: 'ism-hls-web-editor', version: '0.9.29' };
+const APP = { name: 'ism-hls-web-editor', version: '0.9.30' };
 
 /* ---------------- credits / links ---------------- */
 const CREDIT = {
@@ -718,7 +718,7 @@ const IDB_NAME = 'ism-hls-web-editor';
    File → Project Settings; stored in project files and passed into every
    render so the player splices exactly like the timestretcher. The
    timestretcher's "original loop BPM" is the project BPM. */
-const AUDIO_DEFAULTS = { preMs: 2, antiClickMs: 1.5, loopOverlapMs: 2, fadeOutMs: 2, postMs: 0 };
+const AUDIO_DEFAULTS = { preMs: 15, antiClickMs: 7.5, loopOverlapMs: 3, fadeOutMs: 3, postMs: 0 };
 function audioSplice() {
 return Object.assign({}, AUDIO_DEFAULTS, S.project.audio || {});
 }
@@ -3464,9 +3464,20 @@ if (optCd) optCd.addEventListener('change', function(){ showCd = optCd.checked; 
 if (optAudio) optAudio.addEventListener('click', function(e){ e.stopPropagation(); audioOn = !audioOn; if (audioOn) { ensureAudio(); audioBase = -1; }
  if (optAudio) optAudio.innerHTML = audioOn ? '&#x1F50A; audio — on' : '&#x1F507; audio — off'; poke(); });
 function ensureAudio(){
+if (ac && ac.state === 'closed') ac = null;
 if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} }
-if (ac && ac.state === 'suspended') { try { ac.resume(); } catch(e){} }
-if (ac) { try { var o = ac.createOscillator(), g = ac.createGain(); g.gain.value = 0.00001; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.02); } catch(e){} }
+if (ac && ac.state === 'suspended') { try { var rp = ac.resume(); if (rp && rp.then) rp.then(function(){ kickAudio(); }).catch(function(){}); } catch(e){} }
+if (ac && ac.state === 'running') kickAudio();
+}
+/* Re-attach any channels that were built on a previous/dummy context and
+   nudge the schedulers, so enabling audio mid-session starts sound without
+   a manual page reload. */
+function kickAudio(){
+if (!ac) return;
+try { var o = ac.createOscillator(), g = ac.createGain(); g.gain.value = 0.00001; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.02); } catch(e){}
+if (clipChan && clipChan.context !== ac) clipChan = null;
+if (metro.chan && metro.chan.context !== ac) metro.chan = null;
+if (audioOn) audioBase = -1;
 }
 document.addEventListener('click', function(){
 tryFull();
@@ -3502,30 +3513,14 @@ var src = 'var t=null;self.onmessage=function(e){if(e.data==="start"){if(!t)t=se
 try { metroWorker = new Worker(URL.createObjectURL(new Blob([src], {type:'application/javascript'}))); metroWorker.onmessage = function(e){ if (e.data === 'tick') { metroTick(); audioTick(); } }; metroWorker.postMessage('start'); }
 catch (err) { metroTimer = setInterval(function(){ metroTick(); audioTick(); }, 25); }
 })();
-/* ---------- clip audio: per-frame WAV slices on dedicated channels ---------- */
-var AUDIO = M.audio || null;
-var clipChan = null, audioDecoded = {}, audioPending = {}, audioNextF = 0, audioBase = -1;
-function ensureClipChan(){ if (!clipChan) { clipChan = ac.createGain(); clipChan.gain.value = 1; clipChan.connect(ac.destination); } }
-function audioUri(f){
-if (Array.isArray(AUDIO)) return AUDIO[f] || null;
-if (AUDIO && AUDIO.mode === 'data') return (AUDIO.chunks && AUDIO.chunks[f]) || null;
-if (AUDIO && AUDIO.mode === 'files') { var n = '' + (f + 1); while (n.length < (AUDIO.pad || 4)) n = '0' + n; return AUDIO.prefix + n + (AUDIO.ext || '.wav'); }
-return null;
-}
-function loadBuf(f){
-if (f == null || f < 0) return;
-if (audioDecoded[f] || audioPending[f]) return;
-var uri = audioUri(f); if (!uri) return;
-audioPending[f] = true;
-fetch(uri).then(function(r){ return r.arrayBuffer(); }).then(function(ab){ return ac.decodeAudioData(ab); }).then(function(buf){ audioDecoded[f] = buf; delete audioPending[f]; }).catch(function(){ delete audioPending[f]; });
-}
 /* ---------- audio: ism-audio-timestretcher engine, ported 1:1 ---------- */
 /* One BufferSource per extended "pre|slice|post" region, linear anti-click
    fades at the region edges, overlapping regions sum on the master bus at
    0.9 gain. A 25 ms scheduler books each region 120 ms ahead on the audio
    clock. No crossfade tables, no offline master buffer, no doubles, no FX. */
+var AUDIO = M.audio || null;
 var clipChan = null, audioDecoded = {}, audioPending = {}, audioNextF = 0, audioBase = -1;
-function ensureClipChan(){ if (!clipChan) { clipChan = ac.createGain(); clipChan.gain.value = 0.9; clipChan.connect(ac.destination); } }
+function ensureClipChan(){ if (clipChan && clipChan.context !== ac) clipChan = null; if (!clipChan) { clipChan = ac.createGain(); clipChan.gain.value = 0.9; clipChan.connect(ac.destination); } }
 function audioUri(f){
 if (Array.isArray(AUDIO)) return AUDIO[f] || null;
 if (AUDIO && AUDIO.mode === 'data') return (AUDIO.chunks && AUDIO.chunks[f]) || null;
@@ -3580,9 +3575,9 @@ src.connect(g); g.connect(clipChan);
 src.start(t0); src.stop(t3 + 0.01);
 }
 function audioTick(){
-if (!ac) return;
 if (!audioOn) return;
-if (!AUDIO || ac.state !== 'running' || !clockSynced) return;
+if (!ac || ac.state !== 'running') { ensureAudio(); return; }
+if (!AUDIO || !clockSynced) return;
 ensureClipChan();
 var utc = nowUtc(), utcSec = utc / 1000, base = 0, inShow = false;
 if (anchor === 'local') {
@@ -4085,7 +4080,7 @@ function showUserManual() {
     '<text x="70" y="342" fill="#e7eaf2" font-size="11">① Pre offset (ms) · ② Post offset (ms) · ③ Anti-click fade (ms, BOTH ends) · ④ Loop next-pass offset (ms) · ⑤ Outgoing fade-out length (ms)</text>' +
     '<text x="70" y="352" fill="#8b93a7" font-size="10">Original loop BPM = project BPM.</text>' +
     '</svg>' +
-    '<p>The numbers on the picture are the same for every slice-clip, and each number is one setting in <b>File → Project Settings → Audio</b>: <b>1</b> = Pre offset (default 2 ms) — extra sound taken from just BEFORE the slice; <b>2</b> = Post offset (0 ms) — extra sound taken from just AFTER the slice; <b>3</b> = Anti-click fade (1.5 ms) — a tiny volume ramp at BOTH ends of the slice-clip so the joints do not click (there is no separate "fade-in" setting: the fade-in at the start and the fade-out at the end are both setting 3); <b>4</b> and <b>5</b> matter only when a piece of sound is shorter than its frame slot and has to loop: <b>4</b> = Loop next-pass offset (2 ms) — how early the next repeat starts, <b>5</b> = Outgoing fade-out length (2 ms) — how fast the previous repeat goes quiet. All values are stored in the project file and baked into every render.</p>' +
+    '<p>The numbers on the picture are the same for every slice-clip, and each number is one setting in <b>File → Project Settings → Audio</b>: <b>1</b> = Pre offset (default 15 ms) — extra sound taken from just BEFORE the slice; <b>2</b> = Post offset (0 ms) — extra sound taken from just AFTER the slice; <b>3</b> = Anti-click fade (7.5 ms) — a tiny volume ramp at BOTH ends of the slice-clip so the joints do not click (there is no separate "fade-in" setting: the fade-in at the start and the fade-out at the end are both setting 3); <b>4</b> and <b>5</b> matter only when a piece of sound is shorter than its frame slot and has to loop: <b>4</b> = Loop next-pass offset (3 ms) — how early the next repeat starts, <b>5</b> = Outgoing fade-out length (3 ms) — how fast the previous repeat goes quiet. All values are stored in the project file and baked into every render.</p>' +
     H('7. The rendered player (what your screens show)') +
     '<p>· On open it quietly syncs its clock (three quick checks with the internet clock; if they fail it keeps retrying every second, showing an amber spinner), then joins the show exactly on time.<br>' +
     '· Moving the mouse (or touching) shows a small status text top-left and a <b>⚙ settings</b> icon top-right; both hide after 3 seconds.<br>' +

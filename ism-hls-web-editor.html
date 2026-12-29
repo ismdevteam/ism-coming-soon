@@ -659,7 +659,7 @@ accept=".hlsism,.json,.mp4,.mov,.webm,.m4v,.gif,.png,.apng,.jpg,.jpeg">
 <script>
 'use strict';
 window.__HLS_BOOTED = true;
-const APP = { name: 'ism-hls-web-editor', version: '0.9.18' };
+const APP = { name: 'ism-hls-web-editor', version: '0.9.20' };
 
 /* ---------------- credits / links ---------------- */
 const CREDIT = {
@@ -3063,6 +3063,12 @@ async function captureClipAudioRealtime(it, onStatus) {
     v.onerror = function () { if (!done) { done = true; clearTimeout(to); resolve(null); } };
   });
 }
+/* Audio splice defaults from the ism-audio-timestretcher preset
+   (woman_standup_10s_240f.tspreset.json): each 1/FPS slice reaches 2 ms
+   into the source before its frame, 0 ms after, with a 1.5 ms anti-click
+   fade at each extended-region edge. Rendered output carries these in the
+   audio meta so the player splices exactly like the timestretcher. */
+const AUDIO_SPLICE = { preMs: 2, postMs: 0, acMs: 1.5 };
 async function buildAudioSlices(plan, FPS, onStatus) {
   const decoded = [];
   let any = false;
@@ -3094,13 +3100,15 @@ async function buildAudioSlices(plan, FPS, onStatus) {
       if (buf) {
         const sr = buf.sampleRate, nCh = Math.min(2, buf.numberOfChannels);
         const L = Math.max(1, Math.round(sr / FPS));
+        const pre = Math.round(AUDIO_SPLICE.preMs / 1000 * sr);
+        const post = Math.round(AUDIO_SPLICE.postMs / 1000 * sr);
         for (let f = 0; f < n; f++) {
-          const s0 = Math.min(buf.length - 1, Math.round((ts + f / FPS) * sr));
+          const s0 = Math.max(0, Math.min(buf.length - 1, Math.round((ts + f / FPS) * sr) - pre));
           const chans = [];
           for (let c = 0; c < nCh; c++) {
             const dd = buf.getChannelData(c);
-            const slice = new Float32Array(L);
-            const avail = Math.min(L, Math.max(0, dd.length - s0));
+            const slice = new Float32Array(L + pre + post);
+            const avail = Math.min(L + pre + post, Math.max(0, dd.length - s0));
             if (avail > 0) slice.set(dd.subarray(s0, s0 + avail));
             chans.push(slice);
           }
@@ -3133,7 +3141,7 @@ async function renderHLSISM(W, H, Q) {
       if (audioChunks[i]) audioFiles.push({ name: 'audio/frame_' + String(i + 1).padStart(4, '0') + '.wav', data: audioChunks[i] });
     }
   }
-  const playerHtml = buildHLSISMPlayer(frameUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), audio: audioChunks ? { mode: 'files', prefix: 'audio/frame_', pad: 4, ext: '.wav' } : null });
+  const playerHtml = buildHLSISMPlayer(frameUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), audio: audioChunks ? Object.assign({ mode: 'files', prefix: 'audio/frame_', pad: 4, ext: '.wav' }, AUDIO_SPLICE) : null });
   const enc = new TextEncoder();
   const files = [
     { name: 'index.html', data: enc.encode(playerHtml) },
@@ -3160,7 +3168,7 @@ async function renderHTML(W, H, Q) {
   const audioChunks = await buildAudioSlices(buildRenderPlan(), 24, function (t) { E.rdStatus.textContent = t; });
   const audioMeta = audioChunks ? audioChunks.map(function (c) { return c ? 'data:audio/wav;base64,' + u8ToBase64(c) : null; }) : null;
   if (audioMeta) E.rdProg.style.width = '99%';
-  const playerHtml = buildHLSISMPlayer(dataUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), audio: audioMeta });
+  const playerHtml = buildHLSISMPlayer(dataUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), audio: audioMeta ? Object.assign({ mode: 'data', chunks: audioMeta }, AUDIO_SPLICE) : null });
   const blob = new Blob([playerHtml], { type: 'text/html' });
   const name = (S.project.title || 'render').replace(/[^\w\-]+/g, '_') + '.html';
   await saveOrDownload(name, blob, false);
@@ -3285,7 +3293,7 @@ if (gearEl) gearEl.addEventListener('click', function(e){ e.stopPropagation(); i
 if (setPanel) setPanel.addEventListener('click', function(e){ e.stopPropagation(); });
 if (optMetro) optMetro.addEventListener('change', function(){ if (optMetro.checked) { ensureAudio(); muted = false; } else { muted = true; } poke(); });
 if (optCd) optCd.addEventListener('change', function(){ showCd = optCd.checked; poke(); });
-if (optAudio) optAudio.addEventListener('click', function(e){ e.stopPropagation(); audioOn = !audioOn; if (audioOn) { ensureAudio(); audioBase = -1; buildMixBuf(); }
+if (optAudio) optAudio.addEventListener('click', function(e){ e.stopPropagation(); audioOn = !audioOn; if (audioOn) { ensureAudio(); audioBase = -1; }
  if (optAudio) optAudio.innerHTML = audioOn ? '&#x1F50A; audio — on' : '&#x1F507; audio — off'; poke(); });
 function ensureAudio(){
 if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} }
@@ -3332,6 +3340,7 @@ var clipChan = null, audioDecoded = {}, audioPending = {}, audioNextF = 0, audio
 function ensureClipChan(){ if (!clipChan) { clipChan = ac.createGain(); clipChan.gain.value = 1; clipChan.connect(ac.destination); } }
 function audioUri(f){
 if (Array.isArray(AUDIO)) return AUDIO[f] || null;
+if (AUDIO && AUDIO.mode === 'data') return (AUDIO.chunks && AUDIO.chunks[f]) || null;
 if (AUDIO && AUDIO.mode === 'files') { var n = '' + (f + 1); while (n.length < (AUDIO.pad || 4)) n = '0' + n; return AUDIO.prefix + n + (AUDIO.ext || '.wav'); }
 return null;
 }
@@ -3342,38 +3351,19 @@ var uri = audioUri(f); if (!uri) return;
 audioPending[f] = true;
 fetch(uri).then(function(r){ return r.arrayBuffer(); }).then(function(ab){ return ac.decodeAudioData(ab); }).then(function(buf){ audioDecoded[f] = buf; delete audioPending[f]; }).catch(function(){ delete audioPending[f]; });
 }
-/* equal-power crossfade tables (sine fade-in / cosine fade-out) */
-var XF_DUR = 0.010, XF_PTS = 32;
-var XF_IN = new Float32Array(XF_PTS + 1), XF_OUT = new Float32Array(XF_PTS + 1);
-for (var xi = 0; xi <= XF_PTS; xi++) { var xph = (Math.PI / 2) * xi / XF_PTS; XF_IN[xi] = Math.sin(xph); XF_OUT[xi] = Math.cos(xph); }
-function playBuf(f, t){
-var buf = audioDecoded[f]; if (!buf || t < ac.currentTime) return;
-/* Equal-power crossfade between contiguous 1/24 s slices: this slice starts
-   XF_DUR early with a sine fade-in and gets a cosine fade-out at its tail,
-   overlapping the previous slice's fade-out. The sin/cos pair keeps total
-   power constant (no 24 Hz wobble) while the overlap removes boundary pops. */
-var s2 = ac.createBufferSource(); s2.buffer = buf;
-var g = ac.createGain();
-var d = buf.duration, c = Math.min(XF_DUR, d / 3), t0 = t - c;
-g.gain.setValueCurveAtTime(XF_IN, t0, c);
-g.gain.setValueAtTime(1, t0 + c);
-g.gain.setValueCurveAtTime(XF_OUT, t0 + d - c, c);
-s2.connect(g); g.connect(clipChan);
-s2.start(t0); s2.stop(t0 + d);
+/* ---------- audio: ism-audio-timestretcher engine, ported 1:1 ---------- */
+/* One BufferSource per extended "pre|slice|post" region, linear anti-click
+   fades at the region edges, overlapping regions sum on the master bus at
+   0.9 gain. A 25 ms scheduler books each region 120 ms ahead on the audio
+   clock. No crossfade tables, no offline master buffer, no doubles, no FX. */
+var clipChan = null, audioDecoded = {}, audioPending = {}, audioNextF = 0, audioBase = -1;
+function ensureClipChan(){ if (!clipChan) { clipChan = ac.createGain(); clipChan.gain.value = 0.9; clipChan.connect(ac.destination); } }
+function audioUri(f){
+if (Array.isArray(AUDIO)) return AUDIO[f] || null;
+if (AUDIO && AUDIO.mode === 'data') return (AUDIO.chunks && AUDIO.chunks[f]) || null;
+if (AUDIO && AUDIO.mode === 'files') { var n = '' + (f + 1); while (n.length < (AUDIO.pad || 4)) n = '0' + n; return AUDIO.prefix + n + (AUDIO.ext || '.wav'); }
+return null;
 }
-/* ---------- seamless audio: contiguous master buffer + granular OLA playback ---------- */
-/* The per-slice scheduler above is a fallback. This decodes all 1/24 s
-   slices (data: URIs parsed directly - iOS Safari fetch() of data: URLs is
-   unreliable) and concatenates them at their natural sample lengths into
-   one master buffer, with equal-power crossfades rendered offline at each
-   boundary. No 0.5-sample-per-slice drift, no boundary clicks.
-   Playback is granular: 250 ms windows on a 125 ms grid with triangular
-   envelopes that always sum to 1. Neighbouring windows play the SAME
-   master-buffer audio, so the crossfades are inaudible, while the ringing
-   tails mask any scheduling jitter - a late or missed window is covered
-   by its neighbours (polyphonic masking). Show entry uses a sharp 2.5 ms
-   attack so audio starts exactly on time. */
-var mixBuf = null, mixBusy = false;
 function abFromUri(uri){
 if (uri.substr(0, 5) === 'data:') {
   var comma = uri.indexOf(','), head = uri.substring(0, comma), body = uri.substring(comma + 1);
@@ -3386,278 +3376,44 @@ if (uri.substr(0, 5) === 'data:') {
 }
 return fetch(uri).then(function(r){ return r.arrayBuffer(); });
 }
-/* ---- spectral de-crackle / de-click repair with spectral diffusion ---- */
-/* Detects isolated click spikes and short drop-outs (incl. slices that
-   failed to decode = 42 ms holes) in the master buffer, then rebuilds each
-   damaged span from the surrounding audio's magnitude spectrum with
-   randomized phases: the patch inherits the local spectral envelope (room
-   tone, applause, noise) while random phases diffuse it, so repairs are
-   neither audible as gaps nor as ticks. Sustained transients (claps, hits)
-   are deliberately NOT touched - only isolated spikes qualify. */
-function fft2(re, im, inv){
-var n = re.length, i, j = 0, k, len, tr, ti;
-for (i = 1; i < n; i++){
-  var bit = n >> 1;
-  for (; j & bit; bit >>= 1) j ^= bit;
-  j ^= bit;
-  if (i < j){ tr = re[i]; re[i] = re[j]; re[j] = tr; ti = im[i]; im[i] = im[j]; im[j] = ti; }
+function loadBuf(f){
+if (f == null || f < 0) return;
+if (audioDecoded[f] || audioPending[f]) return;
+var uri = audioUri(f); if (!uri) return;
+audioPending[f] = true;
+(uri.substr(0, 5) === 'data:' ? Promise.resolve(abFromUri(uri)) : fetch(uri).then(function(r){ return r.arrayBuffer(); }))
+.then(function(ab){ return ac.decodeAudioData(ab); })
+.then(function(buf){ audioDecoded[f] = buf; delete audioPending[f]; })
+.catch(function(){ delete audioPending[f]; });
 }
-for (len = 2; len <= n; len <<= 1){
-  var ang = 2 * Math.PI / len * (inv ? -1 : 1);
-  var wr = Math.cos(ang), wi = Math.sin(ang);
-  for (i = 0; i < n; i += len){
-    var cr = 1, ci = 0;
-    for (k = 0; k < (len >> 1); k++){
-      var a2 = i + k, b2 = i + k + (len >> 1);
-      var ur = re[a2], ui = im[a2];
-      var vr = re[b2] * cr - im[b2] * ci, vi = re[b2] * ci + im[b2] * cr;
-      re[a2] = ur + vr; im[a2] = ui + vi;
-      re[b2] = ur - vr; im[b2] = ui - vi;
-      var nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
-    }
-  }
-}
-if (inv){ for (i = 0; i < n; i++){ re[i] /= n; im[i] /= n; } }
-}
-function spectralRepair(x){
-var n = x.length, i, k;
-var grms = 0;
-for (i = 0; i < n; i++) grms += x[i] * x[i];
-grms = Math.sqrt(grms / n) || 1e-6;
-var W = 1024;
-var sq = new Float64Array(n + 1);
-for (i = 0; i < n; i++){ var v = x[i]; sq[i + 1] = sq[i] + v * v; }
-function lrmsAt(p){
-  var a = p - (W >> 1); if (a < 0) a = 0;
-  var b = p + (W >> 1); if (b > n) b = n;
-  return Math.sqrt((sq[b] - sq[a]) / (b - a));
-}
-var marks = new Uint8Array(n);
-var dthr = Math.max(0.14, grms * 0.4);
-for (i = 2; i < n - 2; i++){
-  var d = Math.abs(x[i] - x[i - 1]);
-  if (d > dthr && d > lrmsAt(i) * 5 &&
-      Math.abs(x[i + 1] - x[i]) < d * 0.5 && Math.abs(x[i - 1] - x[i - 2]) < d * 0.5)
-    marks[i] = 1;
-}
-var lrms = new Float32Array(n);
-for (i = 0; i < n; i++) lrms[i] = lrmsAt(i);
-var GAPW = 2205;
-var lmax = new Float32Array(n), rmax = new Float32Array(n);
-var q = new Int32Array(n), qh = 0, qt = 0;
-for (i = 0; i < n; i++){
-  while (qt > qh && lrms[q[qt - 1]] <= lrms[i]) qt--;
-  q[qt++] = i;
-  while (qt > qh && q[qh] <= i - GAPW) qh++;
-  lmax[i] = lrms[q[qh]];
-}
-qh = 0; qt = 0;
-for (i = n - 1; i >= 0; i--){
-  while (qt > qh && lrms[q[qt - 1]] <= lrms[i]) qt--;
-  q[qt++] = i;
-  while (qt > qh && q[qh] >= i + GAPW) qh++;
-  rmax[i] = lrms[q[qh]];
-}
-var gapFloor = Math.max(0.006, grms * 0.02);
-for (i = GAPW; i < n - GAPW; i++){
-  if (lrms[i] < gapFloor && lmax[i - 1] > grms * 0.12 && rmax[i + 1] > grms * 0.12) marks[i] = 1;
-}
-var regs = [], s0 = -1;
-for (i = 0; i < n; i++){
-  if (marks[i] && s0 < 0) s0 = i;
-  if (s0 >= 0 && (!marks[i] || i === n - 1)){
-    var e0 = i;
-    if (e0 - s0 >= 2){
-      if (regs.length && s0 - regs[regs.length - 1][1] < 64) regs[regs.length - 1][1] = e0;
-      else regs.push([s0, e0]);
-    }
-    s0 = -1;
-  }
-}
-var CF = 128, maxLen = 4096, reps = 0;
-for (var ri = 0; ri < regs.length && reps < 500; ri++){
-  var rs = regs[ri][0] - 96; if (rs < 0) rs = 0;
-  var re2 = regs[ri][1] + 96; if (re2 > n) re2 = n;
-  while (re2 - rs > 4 && reps < 500){
-    var rl = Math.min(re2 - rs, maxLen);
-    if (rl < 16) break;
-    spectralPatch(x, rs, rs + rl);
-    reps++;
-    rs += rl - 2 * CF;
-  }
-}
-return reps;
-}
-function spectralPatch(x, s, e){
-var n = x.length, i, k;
-var L = e - s, CF = 128;
-var NS = 256;
-while (NS < L + 2 * CF && NS < 4096) NS <<= 1;
-if (s - NS - CF < 0 || e + NS + CF > n) return;
-var re = new Float32Array(NS), im = new Float32Array(NS);
-var mag = new Float32Array(NS), cnt = 0;
-for (var side = 0; side < 2; side++){
-  var off = side ? e + CF : s - CF - NS;
-  for (k = 0; k < NS; k++){
-    var w = 0.5 - 0.5 * Math.cos(2 * Math.PI * k / (NS - 1));
-    re[k] = x[off + k] * w; im[k] = 0;
-  }
-  fft2(re, im, false);
-  for (k = 0; k < NS; k++) mag[k] += Math.sqrt(re[k] * re[k] + im[k] * im[k]);
-  cnt++;
-}
-for (k = 0; k < NS; k++) mag[k] /= cnt;
-var span = L + 2 * CF, nblocks = Math.ceil(span / NS);
-var patch = new Float32Array(nblocks * NS);
-for (var bIdx = 0; bIdx < nblocks; bIdx++){
-  for (k = 0; k < NS; k++){
-    var ph = Math.random() * 6.283185307179586;
-    re[k] = mag[k] * Math.cos(ph); im[k] = mag[k] * Math.sin(ph);
-  }
-  fft2(re, im, true);
-  var bo = bIdx * NS;
-  for (k = 0; k < NS; k++) patch[bo + k] = re[k] * 2;
-}
-var pr = 0, cr = 0;
-for (i = 0; i < NS; i++){ cr += x[s - CF - NS + i] * x[s - CF - NS + i] + x[e + CF + i] * x[e + CF + i]; }
-for (i = 0; i < span; i++){ pr += patch[i] * patch[i]; }
-/* scale the patch to a bed level below the context: loud enough to mask
-   the hole, quiet enough to stay a natural room-tone floor under pauses */
-var tgt = Math.sqrt(cr / (2 * NS)) * 0.35;
-var sc = tgt / (Math.sqrt(pr / span) || 1e-12);
-if (!(sc > 0)) sc = 1; else if (sc > 8) sc = 8;
-for (i = 0; i < span; i++){
-  var e2 = i + 1;
-  var w2 = e2 < CF ? e2 / CF : (span - e2 < CF ? (span - e2) / CF : 1);
-  if (w2 < 0) w2 = 0;
-  var p = s - CF + i;
-  x[p] = x[p] * (1 - w2) + patch[i] * sc * w2;
-}
-}
-async function buildMixBuf(){
-if (mixBusy || mixBuf || !ac) return; mixBusy = true;
-try {
-ensureClipChan();
-var n = frames.length, bufs = new Array(n), f;
-for (f = 0; f < n; f++) {
-  bufs[f] = null;
-  var uri = audioUri(f);
-  if (uri) { try { var ab = await abFromUri(uri); bufs[f] = await ac.decodeAudioData(ab); } catch(e){ bufs[f] = null; } }
-  if ((f & 31) === 31) await new Promise(function(r){ setTimeout(r, 0); });
-}
-var rate = ac.sampleRate, ch = 2;
-for (f = 0; f < n; f++) { if (bufs[f]) { rate = bufs[f].sampleRate; ch = bufs[f].numberOfChannels; break; } }
-var slens = new Array(n), total = 0;
-for (f = 0; f < n; f++) { slens[f] = bufs[f] ? bufs[f].length : Math.round(rate / FPS); total += slens[f]; }
-var offs = new Array(n + 1), acc = 0;
-for (f = 0; f < n; f++) { offs[f] = acc; acc += slens[f]; }
-offs[n] = acc;
-/* Ableton Beats-mode style extended slices: each slice reaches XC into its
-   neighbours on both sides (prev tail fades out, next head fades in over the
-   same span) - constant gain sum, no wobble. Lows blend linear (safe for
-   correlated bass), highs with an equal-power sin/cos X shape; the one-pole
-   splitters are pre-charged over 48 warmup samples so the low band does not
-   dip at the boundary. */
-var XC = Math.min(Math.round(0.028 * rate), 1400);
-var mix = ac.createBuffer(ch, total, rate);
-var xo = 1 - Math.exp(-2 * Math.PI * 2000 / rate);
-for (f = 0; f < n; f++) {
-  var b = bufs[f], off = offs[f], len = slens[f], c, k, dst, src;
-  for (c = 0; c < ch; c++) {
-    dst = mix.getChannelData(c);
-    src = b ? b.getChannelData(Math.min(c, b.numberOfChannels - 1)) : null;
-    for (k = 0; k < len; k++) dst[off + k] = src ? src[k] : 0;
-  }
-  if (f > 0 && bufs[f] && bufs[f - 1]) {
-    var pb = bufs[f - 1];
-    for (c = 0; c < ch; c++) {
-      dst = mix.getChannelData(c);
-      var sc = pb.getChannelData(Math.min(c, pb.numberOfChannels - 1));
-      src = b.getChannelData(Math.min(c, b.numberOfChannels - 1));
-      /* two-band extended-slice boundary blend (see XC note above) */
-      var la = sc[slens[f - 1] - XC - 1] || 0, lb = src[0] || 0;
-      for (k = -48; k < XC && k < len; k++) {
-        var ki = k < 0 ? 0 : k;
-        var av = sc[slens[f - 1] - XC + k], bv = src[ki];
-        la += xo * (av - la); lb += xo * (bv - lb);
-        if (k < 0) continue;
-        var w = k / XC, ph = (Math.PI / 2) * w;
-        dst[off + k] = la * (1 - w) + lb * w + (av - la) * Math.cos(ph) + (bv - lb) * Math.sin(ph);
-      }
-    }
-  }
-}
-for (var rc = 0; rc < ch; rc++) spectralRepair(mix.getChannelData(rc));
-mixBuf = mix;
-} catch (err) { mixBuf = null; }
-mixBusy = false;
-}
-/* One source per show slot: a single BufferSource plays the master buffer
-   from the current show position to the end - no overlapping windows, so
-   doubled content ("looper effect") is impossible by construction. If the
-   tab stalled and the slot is already running, we join once at the correct
-   position. Entry uses a short attack; a 125 ms release covers the tail.
-   The slot gain also feeds a real-time masking layer (the Ableton repair
-   recipe: 18 ms double at -1.3 dB, plus a -56 dB send into a 3-bar
-   feedback delay at 21%): it rides the played signal, so it masks runtime
-   glitches whatever their cause, unlike an offline bake tied to slice
-   timing. */
-var mixSrc = null, mixSrcBase = -1, maskBus = null;
-function stopMix(){ if (mixSrc) { try { mixSrc.stop(); } catch(e){} mixSrc = null; } mixSrcBase = -1; }
-function ensureMaskBus(){
-if (maskBus || !ac) return;
-var bpm = (M.project && M.project.bpm) || 120;
-var tapSec = 3 * 240 / bpm;
-var dbl = ac.createDelay(1.0);
-dbl.delayTime.value = 0.018;
-var gd = ac.createGain();
-gd.gain.value = Math.pow(10, -1.3 / 20);
-var send = ac.createGain();
-send.gain.value = Math.pow(10, -56 / 20);
-var dl = ac.createDelay(tapSec * 2 + 1);
-dl.delayTime.value = tapSec;
-var fb = ac.createGain();
-fb.gain.value = 0.21;
-dbl.connect(gd);
-gd.connect(clipChan);
-send.connect(dl);
-dl.connect(fb);
-fb.connect(dl);
-dl.connect(clipChan);
-maskBus = { dbl: dbl, send: send };
-}
-function mixEnsure(base, utcSec){
-if (!mixBuf || !ac) return;
-if (mixSrcBase === base && mixSrc) return;
-ensureMaskBus();
-var pos = utcSec - base;
-if (pos < 0) return;
-var t0 = ac.currentTime + 0.01;
-var off = pos + 0.01;
-var dur = mixBuf.duration - off;
-if (dur <= 0.02) return;
-var src = ac.createBufferSource();
-src.buffer = mixBuf;
+/* Timestretcher playPass, verbatim: one pass of one extended slice with a
+   linear fade-in / fade-out envelope. The chunk layout is [pre|slice|post]
+   and it starts playing at (frame time - pre), so the slice part lands on
+   its exact frame time. Fades are clamped to 45% of the region length. */
+var TS_PRE = ((AUDIO && AUDIO.preMs) || 0) / 1000;
+var TS_AC = ((AUDIO && AUDIO.acMs) || 1.5) / 1000;
+function tsPlay(f, when){
+var buf = audioDecoded[f]; if (!buf) return;
+if (when < ac.currentTime + 0.001) when = ac.currentTime + 0.001;
+var d = buf.duration;
+var src = ac.createBufferSource(); src.buffer = buf;
 var g = ac.createGain();
-var at = pos < 0.25 ? 0.0025 : 0.02;
-if (at > dur * 0.4) at = dur * 0.4;
-var rel = 0.125;
-if (rel > dur * 0.4) rel = dur * 0.4;
-if (at + rel > dur) rel = dur - at;
+var fi = Math.max(0.0001, Math.min(TS_AC, d * 0.45));
+var fo = fi;
+var t0 = when;
+var t1 = t0 + fi;
+var t2 = t0 + Math.max(fi + 0.0001, d - fo);
+var t3 = t0 + d;
 g.gain.setValueAtTime(0, t0);
-g.gain.linearRampToValueAtTime(1, t0 + at);
-g.gain.setValueAtTime(1, t0 + dur - rel);
-g.gain.linearRampToValueAtTime(0, t0 + dur);
+g.gain.linearRampToValueAtTime(1, t1);
+g.gain.setValueAtTime(1, t2);
+g.gain.linearRampToValueAtTime(0, t3);
 src.connect(g); g.connect(clipChan);
-try {
-  src.start(t0, off, dur);
-  if (maskBus) { g.connect(maskBus.dbl); g.connect(maskBus.send); }
-  mixSrc = src; mixSrcBase = base;
-} catch(e){}
+src.start(t0); src.stop(t3 + 0.01);
 }
 function audioTick(){
 if (!ac) return;
-if (!audioOn) { stopMix(); return; }
+if (!audioOn) return;
 if (!AUDIO || ac.state !== 'running' || !clockSynced) return;
 ensureClipChan();
 var utc = nowUtc(), utcSec = utc / 1000, base = 0, inShow = false;
@@ -3676,16 +3432,16 @@ if (pos < showMs) { inShow = true; base = (utc - pos) / 1000; }
 else base = (utc + (periodMs - pos)) / 1000;
 } else { return; }
 if (base !== audioBase) { audioBase = base; audioNextF = 0; }
-if (!inShow) { stopMix(); return; }
-if (mixBuf) { mixEnsure(base, utcSec); return; }
+if (!inShow) return;
 var totalF = frames.length, guard = 0;
 while (guard++ < 96) {
 var f = audioNextF;
 if (f >= totalF) { audioNextF = 0; break; }
-var delta = base + f / FPS - utcSec;
-if (delta > 0.15) break;
+var t = base + f / FPS - TS_PRE;
+var delta = t - utcSec;
+if (delta > 0.12) break;
 loadBuf(f); loadBuf(f + 1); loadBuf(f + 2); loadBuf(f + 12); loadBuf(f + 24);
-if (delta > -0.04) playBuf(f, ac.currentTime + delta);
+if (audioDecoded[f] && delta > -0.04) tsPlay(f, ac.currentTime + (delta > 0.004 ? delta : 0.004));
 audioNextF++;
 }
 }

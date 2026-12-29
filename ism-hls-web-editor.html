@@ -428,6 +428,8 @@ background: rgba(32,144,254,.18);
 <div class="menu-label">Render</div>
 <div class="menu-item" style="pointer-events:auto;gap:.6rem"><span>Quality</span>
 <input type="range" id="mRenderQ" min="0" max="100" value="50" style="flex:1;accent-color:var(--hl-accent);pointer-events:auto"><b id="mRenderQVal" class="mono">50%</b></div>
+<div class="menu-item" style="pointer-events:auto;gap:.6rem"><span>Show metronome in HTML (single-file) and HLSISM package (.hlsism) settings</span>
+<input type="checkbox" id="mShowMetro" style="pointer-events:auto"></div>
 </div>
 </div>
 </div>
@@ -659,7 +661,7 @@ accept=".hlsism,.json,.mp4,.mov,.webm,.m4v,.gif,.png,.apng,.jpg,.jpeg">
 <script>
 'use strict';
 window.__HLS_BOOTED = true;
-const APP = { name: 'ism-hls-web-editor', version: '0.9.21' };
+const APP = { name: 'ism-hls-web-editor', version: '0.9.22' };
 
 /* ---------------- credits / links ---------------- */
 const CREDIT = {
@@ -747,6 +749,7 @@ projectName: 'project.hlsism',
 speed: 1,
 volume: 1,
 renderQ: 50,
+showMetro: false,
 muted: false,
 infLoop: false,
 osdMode: 0,
@@ -791,6 +794,7 @@ E.volSlider    = $('#volSlider');
 E.mVol         = $('#mVol');
 E.mRenderQ     = $('#mRenderQ');
 E.mRenderQVal  = $('#mRenderQVal');
+E.mShowMetro   = $('#mShowMetro');
 E.muteBtn      = $('#muteBtn');
 E.mMute        = $('#mMute');
 E.stage        = $('#stage');
@@ -1012,11 +1016,13 @@ syncSec: S.project.syncSec,
 syncBars: S.project.syncBars,
 notes: S.project.notes,
 timeMode: S.project.timeMode,
-snapBeats: S.project.snapBeats
+snapBeats: S.project.snapBeats,
+audio: Object.assign({}, AUDIO_DEFAULTS, S.project.audio || {})
 },
 savePath: S.savePath || '',
 volume: S.volume,
 renderQ: S.renderQ,
+showMetro: !!S.showMetro,
 muted: !!S.muted,
 panels: { left: S.panelLeft !== false, right: S.panelRight !== false },
 statsOn: !!S.statsOn,
@@ -3173,7 +3179,7 @@ async function renderHLSISM(W, H, Q) {
       if (audioChunks[i]) audioFiles.push({ name: 'audio/frame_' + String(i + 1).padStart(4, '0') + '.wav', data: audioChunks[i] });
     }
   }
-  const playerHtml = buildHLSISMPlayer(frameUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), audio: audioChunks ? (function (aset) { return { mode: 'files', prefix: 'audio/frame_', pad: 4, ext: '.wav', preMs: aset.preMs, postMs: aset.postMs, acMs: aset.antiClickMs, loopMs: aset.loopOverlapMs, foMs: aset.fadeOutMs }; })(audioSplice()) : null });
+  const playerHtml = buildHLSISMPlayer(frameUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), showMetro: !!S.showMetro, audio: audioChunks ? (function (aset) { return { mode: 'files', prefix: 'audio/frame_', pad: 4, ext: '.wav', preMs: aset.preMs, postMs: aset.postMs, acMs: aset.antiClickMs, loopMs: aset.loopOverlapMs, foMs: aset.fadeOutMs }; })(audioSplice()) : null });
   const enc = new TextEncoder();
   const files = [
     { name: 'index.html', data: enc.encode(playerHtml) },
@@ -3200,7 +3206,7 @@ async function renderHTML(W, H, Q) {
   const audioChunks = await buildAudioSlices(buildRenderPlan(), 24, function (t) { E.rdStatus.textContent = t; });
   const audioMeta = audioChunks ? audioChunks.map(function (c) { return c ? 'data:audio/wav;base64,' + u8ToBase64(c) : null; }) : null;
   if (audioMeta) E.rdProg.style.width = '99%';
-  const playerHtml = buildHLSISMPlayer(dataUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), audio: audioMeta ? (function (aset) { return { mode: 'data', chunks: audioMeta, preMs: aset.preMs, postMs: aset.postMs, acMs: aset.antiClickMs, loopMs: aset.loopOverlapMs, foMs: aset.fadeOutMs }; })(audioSplice()) : null });
+  const playerHtml = buildHLSISMPlayer(dataUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), showMetro: !!S.showMetro, audio: audioMeta ? (function (aset) { return { mode: 'data', chunks: audioMeta, preMs: aset.preMs, postMs: aset.postMs, acMs: aset.antiClickMs, loopMs: aset.loopOverlapMs, foMs: aset.fadeOutMs }; })(audioSplice()) : null });
   const blob = new Blob([playerHtml], { type: 'text/html' });
   const name = (S.project.title || 'render').replace(/[^\w\-]+/g, '_') + '.html';
   await saveOrDownload(name, blob, false);
@@ -3316,6 +3322,7 @@ setTimeout(tryFull, 400);
 document.addEventListener('touchstart', function(){ tryFull(); }, {passive:true});
 var hideT = null;
 var gearEl = document.getElementById('gear'), setPanel = document.getElementById('setPanel'), optMetro = document.getElementById('optMetro'), optAudio = document.getElementById('optAudio'), optCd = document.getElementById('optCd');
+if (M && M.showMetro) { var metroRowEl = document.getElementById('metroRow'); if (metroRowEl) metroRowEl.style.display = ''; }
 var showCd = optCd ? optCd.checked : false;
 function poke(){ var ste = document.getElementById('st'); if (ste) ste.classList.remove('hidden'); if (gearEl) gearEl.classList.remove('hidden'); if (hideT) clearTimeout(hideT); hideT = setTimeout(function(){ if (ste) ste.classList.add('hidden'); if (gearEl) gearEl.classList.add('hidden'); if (setPanel) setPanel.style.display = 'none'; }, 3000); }
 ['mousemove','touchstart','keydown'].forEach(function(ev){ document.addEventListener(ev, poke, {passive:true}); });
@@ -3323,6 +3330,14 @@ poke();
 var ac = null, muted = true, audioOn = false;
 if (gearEl) gearEl.addEventListener('click', function(e){ e.stopPropagation(); if (setPanel) setPanel.style.display = (setPanel.style.display === 'none') ? 'block' : 'none'; poke(); });
 if (setPanel) setPanel.addEventListener('click', function(e){ e.stopPropagation(); });
+function hidePanelOutside(e){
+if (!setPanel || setPanel.style.display === 'none') return;
+var t = e.target;
+if (setPanel.contains(t) || (gearEl && gearEl.contains(t))) return;
+setPanel.style.display = 'none';
+}
+document.addEventListener('click', hidePanelOutside);
+document.addEventListener('touchstart', hidePanelOutside, { passive: true });
 if (optMetro) optMetro.addEventListener('change', function(){ if (optMetro.checked) { ensureAudio(); muted = false; } else { muted = true; } poke(); });
 if (optCd) optCd.addEventListener('change', function(){ showCd = optCd.checked; poke(); });
 if (optAudio) optAudio.addEventListener('click', function(e){ e.stopPropagation(); audioOn = !audioOn; if (audioOn) { ensureAudio(); audioBase = -1; }
@@ -3554,7 +3569,8 @@ function buildHLSISMPlayer(frames, meta) {
     total: frames.length,
     project: { title: meta.title || 'HLS(ISM) render', bpm: (S.project && S.project.bpm) || 120, anchor: (S.project && S.project.anchor) || 'utc-minute', timeSrc: (S.project && S.project.timeSrc) || 'auto', syncSec: (S.project && S.project.timeMode === 'beats') ? Math.max(1, Math.round(((S.project.syncBars || 2) * 240 / ((S.project && S.project.bpm) || 120)) * 10) / 10) : ((S.project && S.project.syncSec) || 16) },
     frames: frames,
-    audio: meta.audio || null
+    audio: meta.audio || null,
+    showMetro: !!meta.showMetro
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   const generated = meta.generated || new Date().toISOString();
@@ -3563,6 +3579,20 @@ function buildHLSISMPlayer(frames, meta) {
 'Generated at ' + generated + ' by ism-hls-web-editor v' + APP.version + ' — HLS(ISM) render / frame player.\n' +
 'Part of the HeadLighterSYNC (HLS(ISM)) toolset.\n' +
 'No dependencies, no build step. Works offline from file:// or USB.\n' +
+(function () {
+  var anchorNames = { 'utc-minute': 'UTC minute boundary', 'utc-second': 'UTC second boundary', 'local': 'local player start' };
+  var srcNames = { 'auto': 'auto (time.now → OS clock)', 'os': 'OS clock only', 'net': 'time.now only' };
+  var resync = (S.project.timeMode === 'beats') ? ((S.project.syncBars || 2) + ' bar(s)') : ((S.project.syncSec || 16) + ' s');
+  var aset = audioSplice();
+  return 'Project settings: ' + (S.project.bpm || 120) + ' BPM · timeline mode ' + (S.project.timeMode || 'seconds') +
+    ' · snap to beat grid ' + (S.project.snapBeats ? 'on' : 'off') +
+    ' · loop anchor ' + (anchorNames[S.project.anchor] || S.project.anchor) +
+    ' · sync source ' + (srcNames[S.project.timeSrc] || S.project.timeSrc) +
+    ' · re-sync interval ' + resync + '\n' +
+    'Audio — render/playback splice (ism-audio-timestretcher): pre offset ' + aset.preMs + ' ms · post offset ' + aset.postMs +
+    ' ms · anti-click fade ' + aset.antiClickMs + ' ms · loop next-pass offset ' + aset.loopOverlapMs +
+    ' ms · outgoing fade-out length ' + aset.fadeOutMs + ' ms\n';
+})() +
 '-->\n';
   return '<!DOCTYPE html>\n' + header +
 '<html lang="en">\n' +
@@ -3611,7 +3641,7 @@ function buildHLSISMPlayer(frames, meta) {
 '<div id="gear" class="hidden" title="Settings">⚙</div>\n' +
 '<div id="setPanel" style="display:none">\n' +
 '<div class="sp-title">SETTINGS</div>\n' +
-'<label><input type="checkbox" id="optMetro"> metronome click</label>\n' +
+'<label id="metroRow" style="display:none"><input type="checkbox" id="optMetro"> metronome click</label>\n' +
 '<label><input type="checkbox" id="optCd"> countdown before next screening</label>\n' +
 '<button type="button" id="optAudio" title="Audio output (coming soon)">&#x1F507; audio — off</button>\n' +
 '</div>\n' +
@@ -3687,6 +3717,17 @@ function closeProject() {
   S.playlist = [];
   S.cur = -1;
   S.selected.clear();
+  S.project.title = 'Untitled HLS(ISM) project';
+  S.project.bpm = 120;
+  S.project.anchor = 'utc-minute';
+  S.project.timeSrc = 'auto';
+  S.project.syncSec = 16;
+  S.project.syncBars = 2;
+  S.project.notes = '';
+  S.project.timeMode = 'seconds';
+  S.project.snapBeats = false;
+  S.project.audio = Object.assign({}, AUDIO_DEFAULTS);
+  S.projectName = 'project.hlsism';
   clearStage();
   updatePlaylistUI();
   updateInspector();
@@ -4171,6 +4212,10 @@ function wireUI() {
   E.mVol.addEventListener('input', function() {
     setVolume(parseInt(E.mVol.value, 10) / 100);
   });
+  if (E.mShowMetro) E.mShowMetro.addEventListener('change', function() {
+    S.showMetro = !!E.mShowMetro.checked;
+    scheduleLSSave();
+  });
   if (E.mRenderQ) E.mRenderQ.addEventListener('input', function() {
     var q = parseInt(E.mRenderQ.value, 10);
     S.renderQ = clamp(isNaN(q) ? 50 : q, 0, 100);
@@ -4323,11 +4368,20 @@ async function restoreState() {
     S.project.notes = raw.project.notes || '';
     S.project.timeMode = raw.project.timeMode || S.project.timeMode;
     S.project.snapBeats = !!raw.project.snapBeats;
+    if (raw.project.audio && typeof raw.project.audio === 'object') {
+      S.project.audio = Object.assign({}, AUDIO_DEFAULTS);
+      ['preMs', 'antiClickMs', 'loopOverlapMs', 'fadeOutMs', 'postMs'].forEach(function (k) {
+        var v = parseFloat(raw.project.audio[k]);
+        if (isFinite(v) && v >= 0) S.project.audio[k] = v;
+      });
+    }
   }
   S.savePath = raw.savePath || '';
   if (raw.volume != null) S.volume = clamp(raw.volume, 0, 1);
   if (raw.renderQ != null) { var rq = parseInt(raw.renderQ, 10); S.renderQ = clamp(isNaN(rq) ? 50 : rq, 0, 100); }
   if (E.mRenderQ) E.mRenderQ.value = String(S.renderQ);
+  S.showMetro = !!raw.showMetro;
+  if (E.mShowMetro) E.mShowMetro.checked = S.showMetro;
   if (E.mRenderQVal) E.mRenderQVal.textContent = S.renderQ + '%';
   S.muted = !!raw.muted;
   if (raw.panels) {

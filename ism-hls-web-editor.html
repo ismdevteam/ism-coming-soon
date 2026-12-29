@@ -661,7 +661,7 @@ accept=".hlsism,.json,.mp4,.mov,.webm,.m4v,.gif,.png,.apng,.jpg,.jpeg">
 <script>
 'use strict';
 window.__HLS_BOOTED = true;
-const APP = { name: 'ism-hls-web-editor', version: '0.9.24' };
+const APP = { name: 'ism-hls-web-editor', version: '0.9.29' };
 
 /* ---------------- credits / links ---------------- */
 const CREDIT = {
@@ -3253,17 +3253,67 @@ function nowUtc(){ return wallBase + (performance.now() - perfBase) + serverOffs
       agreeing within 50 ms — until then the show waits, it never silently
       runs on the raw OS clock.
    2. The validated net-vs-OS difference (osDrift) is remembered, in memory
-      and in localStorage (6 h), and only that remembered value is used for
-      the OS fallback when time.now becomes unreachable — so a fallback
-      keeps the known correction instead of assuming the OS clock is right.
+      and in localStorage + a cookie (6 h), and only that remembered value is
+      used for the OS fallback when time.now becomes unreachable — so a
+      fallback keeps the known correction instead of assuming the OS clock
+      is right.
+   2b.Failed or unusable time.now responses never stop the sync loop: while
+      the clock is unvalidated, a new attempt is made every second until 3
+      successful samples agree — the show simply waits (with a visible sync
+      spinner) instead of deferring the next attempt by a whole show period.
+      Each attempt aborts after 8 s, and samples with a round trip over 2 s
+      are distrusted (their midpoint estimate can be off by seconds).
+   2c.If a stored drift was found on boot, the sync spinner shows green and
+      only 3 time.now attempts are made — if all fail, the show starts right
+      away on the remembered drift. Without a stored drift the spinner is
+      amber and the every-second retries continue for as long as it takes
+      (turning red after 45 s as a visual hint). The page is never reloaded
+      (a reload would drop the user out of fullscreen).
    3. Small corrections (<40 ms) track every poll. Large corrections need
       two consecutive agreeing samples before they are applied, so a single
       noisy response (e.g. whole-second unixtime) can no longer jump the
       show by hundreds of milliseconds. */
 var netValid = false, pendingOff = null, pendingN = 0, bigOff = null, bigN = 0;
 var osDrift = null;
+function readDriftCookie(){
+var m = document.cookie.match(/(?:^|;\s*)pbTimeDrift=([^;]*)/);
+if (!m) return null;
+try { return JSON.parse(decodeURIComponent(m[1])); } catch (ec) { return null; }
+}
+function writeDriftCookie(o){
+try { document.cookie = 'pbTimeDrift=' + encodeURIComponent(JSON.stringify({ o: o, t: Date.now() })) + ';max-age=21600;path=/;SameSite=Lax'; } catch (ec) {}
+}
+function readDriftSS(){
+try { return JSON.parse(sessionStorage.getItem('pbTimeDrift') || 'null'); } catch (es) { return null; }
+}
+function readDriftIDB(){
+try {
+var req = indexedDB.open('pbTimeDrift', 1);
+req.onupgradeneeded = function(){ try { req.result.createObjectStore('d'); } catch (eu) {} };
+req.onsuccess = function(){
+try {
+var db = req.result;
+var g = db.transaction('d', 'readonly').objectStore('d').get('drift');
+g.onsuccess = function(){
+var s = g.result;
+if (s && isFinite(s.o) && (Date.now() - s.t) < 21600000 && osDrift == null) { osDrift = s.o; pendingOff = osDrift; pendingN = 1; hadDrift = true; }
+};
+} catch (ei) {}
+};
+} catch (e) {}
+}
+function writeDriftIDB(o){
+try {
+var req = indexedDB.open('pbTimeDrift', 1);
+req.onupgradeneeded = function(){ try { req.result.createObjectStore('d'); } catch (eu) {} };
+req.onsuccess = function(){ try { req.result.transaction('d', 'readwrite').objectStore('d').put({ o: o, t: Date.now() }, 'drift'); } catch (ei) {} };
+} catch (e) {}
+}
+var hadDrift = false, driftFails = 0;
 try { var driftStore = JSON.parse(localStorage.getItem('pbTimeDrift') || 'null');
-if (driftStore && isFinite(driftStore.o) && (Date.now() - driftStore.t) < 21600000) { osDrift = driftStore.o; pendingOff = osDrift; pendingN = 1; } } catch (e0) {}
+if (!(driftStore && isFinite(driftStore.o) && (Date.now() - driftStore.t) < 21600000)) driftStore = readDriftCookie();
+if (!(driftStore && isFinite(driftStore.o) && (Date.now() - driftStore.t) < 21600000)) driftStore = readDriftSS();
+if (driftStore && isFinite(driftStore.o) && (Date.now() - driftStore.t) < 21600000) { osDrift = driftStore.o; pendingOff = osDrift; pendingN = 1; hadDrift = true; } else readDriftIDB(); } catch (e0) {}
 function applyOffset(off){
 serverOffset = off; wallBase = Date.now(); perfBase = performance.now();
 if (typeof metro !== 'undefined') metro.next = 0;
@@ -3271,15 +3321,25 @@ if (typeof metro !== 'undefined') metro.next = 0;
 function rememberDrift(){
 osDrift = (wallBase + (performance.now() - perfBase) + serverOffset) - Date.now();
 try { localStorage.setItem('pbTimeDrift', JSON.stringify({ o: osDrift, t: Date.now() })); } catch (e1) {}
+try { sessionStorage.setItem('pbTimeDrift', JSON.stringify({ o: osDrift, t: Date.now() })); } catch (e2) {}
+writeDriftCookie(osDrift);
+writeDriftIDB(osDrift);
 }
 function syncClock(){
 var w0 = Date.now(), p0 = performance.now();
-fetch('https://time.now/developer/api/time?timezone=UTC',{cache:'no-store'})
-.then(function(r){ return r.ok ? r.json() : Promise.reject(0); })
+var ctrl = null; try { ctrl = new AbortController(); } catch (eac) {}
+var to = setTimeout(function(){ if (ctrl) try { ctrl.abort(); } catch (eab) {} }, 8000);
+fetch('https://time.now/developer/api/time?timezone=UTC',{cache:'no-store', signal: ctrl ? ctrl.signal : undefined})
+.then(function(r){ clearTimeout(to); return r.ok ? r.json() : Promise.reject(0); })
 .then(function(d){
+clearTimeout(to);
 var ms = typeof d.utc_datetime === 'string' ? Date.parse(d.utc_datetime) : (d.unixtime || 0) * 1000;
-if (!ms) return;
-var off = ms - (w0 + (performance.now() - p0) / 2);
+if (!ms) { netFail(); return; }
+var rtt = performance.now() - p0;
+/* A sample that took too long carries a worthless midpoint estimate (a
+   10 s round trip can be off by seconds) — never let it validate. */
+if (rtt > 2000) { netFail(); return; }
+var off = ms - (w0 + rtt / 2);
 if (pendingOff != null && Math.abs(off - pendingOff) < 50) { pendingN++; pendingOff += (off - pendingOff) / pendingN; }
 else { pendingOff = off; pendingN = 1; bigOff = null; bigN = 0; }
 if (!netValid) {
@@ -3293,15 +3353,31 @@ if (bigN >= 2) { applyOffset(bigOff); rememberDrift(); bigOff = null; bigN = 0; 
 netFailed = false;
 scheduleSync(!netValid ? 1000 : syncSec * 1000);
 }).catch(function(){
-netFailed = true;
-if (!netValid && timeSrc !== 'net' && osDrift != null) { applyOffset(osDrift); clockSynced = true; }
-scheduleSync(3000);
+clearTimeout(to);
+netFail();
 });
+}
+function netFail(){
+netFailed = true;
+/* With a stored, unexpired drift we only insist on 3 attempts: if all of
+   them fail, start on the remembered drift right away. Without a stored
+   drift there is nothing trustworthy to fall back to, so we keep waiting
+   (the catch in Auto mode only applies a drift learned earlier). */
+if (!netValid && timeSrc !== 'net' && osDrift != null) {
+driftFails++;
+if (!hadDrift || driftFails >= 3) { applyOffset(osDrift); clockSynced = true; }
+}
+scheduleSync(!netValid ? 1000 : 3000);
 }
 var syncSec = ((M.project && M.project.syncSec) || 16);
 var syncTimer = null;
 function scheduleSync(delay){ if (syncTimer) clearTimeout(syncTimer); syncTimer = setTimeout(syncClock, delay); }
 if (timeSrc !== 'os') syncClock();
+/* If the clock is still unvalidated 45 s after boot, the sync spinner turns
+   red (see #syncspin.slow) — a visual hint that the internet clock is hard
+   to reach — while the every-second retry loop keeps running for as long
+   as it takes. Never reloads the page: a reload would drop the user out of
+   fullscreen. */
 /* ---------- media setup ---------- */
 var imgEl = document.getElementById('v'), vidEl = document.getElementById('mv');
 var useVideo = !!VIDEO;
@@ -3538,6 +3614,7 @@ audioNextF++;
 }
 }
 var st = document.getElementById('st'), cd = document.getElementById('cd'), cdn = document.getElementById('cdn');
+var spEl = document.getElementById('syncspin');
 var ver = (M.app || 'ism-hls-web-editor') + ' v' + (M.version || '') + ' — ' + (M.title || '');
 function bufState(){
 if (useVideo) return loaded ? '' : (failed ? 'video FAILED to load' : 'buffering video…');
@@ -3546,10 +3623,12 @@ return loaded < frames.length ? 'buffering ' + loaded + ' / ' + frames.length + 
 function loop(){
 if (!clockSynced) {
 setBlack();
+if (spEl) { spEl.style.display = 'flex'; if (hadDrift) spEl.classList.add('drift'); if (Date.now() - t0Local > 45000) spEl.classList.add('slow'); }
 st.textContent = (timeSrc === 'net' ? 'WARNING: time.now is not available — clock not synced, show is waiting.\\n' : 'syncing clock (time.now)…\\n') + bufState() + (bufState() ? '\\n' : '') + 'UTC ' + new Date(nowUtc()).toISOString().substr(11, 8);
 requestAnimationFrame(loop);
 return;
 }
+if (spEl) spEl.style.display = 'none';
 var utc = nowUtc(), utcSec = utc / 1000;
 var inShow = false, tInShow = 0, nextStartSec = 0, schedLabel = '';
 if (anchor === 'local') {
@@ -3666,11 +3745,16 @@ function buildHLSISMPlayer(frames, meta) {
 '#cdl{font:1rem monospace;color:#4de3e3;letter-spacing:.35em;margin-top:1rem}\n' +
 '#loading{position:fixed;inset:0;z-index:60;background:#0a0d13;display:flex;flex-direction:column;gap:1.1rem;align-items:center;justify-content:center;color:#8b93a7;font:14px system-ui,sans-serif}\n' +
 '#loading .ring{width:44px;height:44px;border-radius:50%;border:3px solid #2f3546;border-top-color:#2090fe;animation:pbspin 1s linear infinite}\n' +
+'#syncspin{position:fixed;inset:0;z-index:55;background:rgba(10,13,19,.88);display:none;flex-direction:column;gap:1rem;align-items:center;justify-content:center}\n' +
+'#syncspin .ring{width:44px;height:44px;border-radius:50%;border:3px solid #2f3546;border-top-color:#f5a623;animation:pbspin .8s linear infinite}\n' +
+'#syncspin.drift .ring{border-top-color:#22c55e}\n' +
+'#syncspin.slow .ring{border-top-color:#e5484d}\n' +
 '@keyframes pbspin{to{transform:rotate(360deg)}}\n' +
 '</style>\n' +
 '</head>\n' +
 '<body>\n' +
 '<div id="loading"><div class="ring"></div></div>\n' +
+'<div id="syncspin"><div class="ring"></div></div>\n' +
 '<div id="jsreq" style="position:fixed;inset:0;z-index:50;background:#0a0d13;overflow:auto;display:none">\n' +
 '<div style="max-width:34rem;margin:12vh auto;padding:1.5rem;background:#14171e;border:1px solid #2f3546;border-radius:10px;font-family:system-ui,sans-serif;color:#e7eaf2">\n' +
 '<h1 style="font-size:1.25rem;margin-bottom:.8rem;color:#4de3e3">JavaScript is required</h1>\n' +
@@ -3952,7 +4036,7 @@ function showUserManual() {
     '· <b>Timeline mode</b> — count time in seconds (stopwatch) or beats (1-2-3-4) while editing. Players always play by the wall clock.<br>' +
     '· <b>Snap to beat grid</b> — ON makes clip edges stick to the beat lines so cuts land on the music.<br>' +
     '· <b>Loop anchor</b> — when screens start the show. <i>UTC minute boundary</i>: all screens start together every time the clock hits :00 — best for many screens. <i>UTC second boundary</i>: starts every full second (good for short shows). <i>Local player start</i>: each screen starts whenever it is opened (screens will <b>not</b> match each other).<br>' +
-    '· <b>Sync source</b> — whose clock a rendered player trusts. <i>Auto</i>: ask the internet clock (time.now). The clock is trusted only after 3 successful samples agree, and the measured net-vs-OS difference is remembered — the OS fallback (used if time.now later fails) keeps that remembered correction instead of assuming the OS clock is right. <i>time.now only</i>: trust only the internet clock — if it cannot be reached the show waits and shows a warning. <i>OS clock only</i>: never use the internet (fine offline, but screens can slowly drift apart).<br>' +
+    '· <b>Sync source</b> — whose clock a rendered player trusts. <i>Auto</i>: ask the internet clock (time.now). The clock is trusted only after 3 successful samples agree; until then the player keeps retrying (spinner: green when a stored drift is available, amber otherwise, red after 45 s) and never starts on the raw OS clock. With a stored drift it makes only 3 attempts and then starts on the remembered value; the drift is saved to localStorage, a cookie, sessionStorage and IndexedDB (6 h). The measured net-vs-OS difference is remembered in localStorage and a cookie (6 h) — the OS fallback (used if time.now later fails) keeps that remembered correction instead of assuming the OS clock is right. <i>time.now only</i>: trust only the internet clock — if it cannot be reached the show waits and shows a warning. <i>OS clock only</i>: never use the internet (fine offline, but screens can slowly drift apart).<br>' +
     '· <b>Re-sync interval</b> — how often a player checks the internet clock again. In <i>seconds</i> mode: 4, 16 (default) or 32 seconds; in <i>beats</i> mode: 1, 2 (default) or 4 bars. Smaller keeps screens tighter together.<br>' +
     '· <b>Notes</b> — a private sticky note saved with the project.</p>' +
     H('6. Rendering (File → Render As…)') +
@@ -4003,7 +4087,7 @@ function showUserManual() {
     '</svg>' +
     '<p>The numbers on the picture are the same for every slice-clip, and each number is one setting in <b>File → Project Settings → Audio</b>: <b>1</b> = Pre offset (default 2 ms) — extra sound taken from just BEFORE the slice; <b>2</b> = Post offset (0 ms) — extra sound taken from just AFTER the slice; <b>3</b> = Anti-click fade (1.5 ms) — a tiny volume ramp at BOTH ends of the slice-clip so the joints do not click (there is no separate "fade-in" setting: the fade-in at the start and the fade-out at the end are both setting 3); <b>4</b> and <b>5</b> matter only when a piece of sound is shorter than its frame slot and has to loop: <b>4</b> = Loop next-pass offset (2 ms) — how early the next repeat starts, <b>5</b> = Outgoing fade-out length (2 ms) — how fast the previous repeat goes quiet. All values are stored in the project file and baked into every render.</p>' +
     H('7. The rendered player (what your screens show)') +
-    '<p>· On open it quietly syncs its clock (three quick checks with the internet clock), then joins the show exactly on time. Before that you see a spinner or a short syncing message.<br>' +
+    '<p>· On open it quietly syncs its clock (three quick checks with the internet clock; if they fail it keeps retrying every second, showing an amber spinner), then joins the show exactly on time.<br>' +
     '· Moving the mouse (or touching) shows a small status text top-left and a <b>⚙ settings</b> icon top-right; both hide after 3 seconds.<br>' +
     '· <b>⚙ Settings</b>: <i>metronome click</i> (a soft tick on every beat — off unless enabled), <i>countdown before next screening</i> (big numbers between repeats — off by default, otherwise a black screen), and an <i>audio</i> switch (off by default) that plays the clip sound in sync: each 1/24-second slice is rendered with its configured pre/post offsets and anti-click fades (ism-audio-timestretcher splice, see "6½. Audio engine") and scheduled at its exact frame time, so the sound stays glued to the picture on every screen. On iOS and phones, sound starts after you tap the screen once (browsers require it); the hardware silent switch still overrides it.<br>' +
     '· Clicking the screen only requests fullscreen — it never changes settings.<br>' +

@@ -198,8 +198,8 @@
     <div class="control">
       <label for="preOffset">Pre offset (ms) <small>audio before slice</small></label>
       <div class="inputRow">
-        <input type="number" id="preOffset" value="0" min="0" step="0.1">
-        <button class="rst" data-rst="preOffset" title="Reset to 0">⟲ Rst</button>
+        <input type="number" id="preOffset" value="2" min="0" step="0.1">
+        <button class="rst" data-rst="preOffset" title="Reset to 2">⟲ Rst</button>
       </div>
     </div>
     <div class="control">
@@ -269,7 +269,7 @@
         <li><b>Anti-click fade.</b> Every slice edge gets a fade-in and fade-out of this length (default 1.5 ms). This is what kills the clicks at slice boundaries and at truncation points.</li>
         <li><b>Loop next-pass offset.</b> When a slice must be looped, the next pass starts this many ms <i>before</i> the previous pass ends (default 2 ms). Larger values give a longer, softer crossfade; too large and you’ll hear the previous pass’s tail.</li>
         <li><b>Outgoing fade-out length.</b> The outgoing pass fades to zero over this many ms, ending exactly at its slice end (default 2 ms). Set this equal to the next-pass offset for a textbook linear crossfade; mismatched values create a small dip or bump.</li>
-        <li><b>Pre/Post offset (ms).</b> Takes extra audio from the original track immediately before / after each slice and treats the whole <code>pre|slice|post</code> region as one slice: the anti-click fade-in/out move to the extended region's edges, and in loop mode the extended region is what loops. The slice part always stays on its accurate frame time — the pre part plays before it. Default 0 ms = exact legacy behavior. Offsets are clamped at buffer start/end.</li>
+        <li><b>Pre/Post offset (ms).</b> Takes extra audio from the original track immediately before / after each slice and treats the whole <code>pre|slice|post</code> region as one slice: the anti-click fade-in/out move to the extended region's edges, and in loop mode the extended region is what loops. The slice part always stays on its accurate frame time — the pre part plays before it. Default: pre 2 ms, post 0 ms. Offsets are clamped at buffer start/end.</li>
         <li><b>Lookahead scheduler.</b> A 25 ms timer books audio sources up to 120 ms ahead on the sample-accurate <code>AudioContext.currentTime</code> clock. Never schedule “at now” — always ahead.</li>
         <li><b>24 fps visuals.</b> <code>requestAnimationFrame</code> drives the playhead; drawing is throttled to 24 fps and the position comes from the audio clock, not frame count.</li>
         <li><b>Controls.</b> Mouse wheel steps any numeric input by its native step (Shift = ×10). Arrow keys: plain = ±1, Shift = ±10, Alt = ±0.1. Each <b>⟲ Rst</b> button resets its input to the default value.</li>
@@ -338,7 +338,7 @@
     antiClick: 1.5,
     loopOverlap: 2.0,
     fadeOutOverlap: 2.0,
-    preOffset: 0,
+    preOffset: 2,
     postOffset: 0
   };
 
@@ -1032,23 +1032,30 @@
     let outOffset = 0;
     while (doneSlices < slices.length) {
       const n = Math.min(EXPORT_CHUNK, slices.length - doneSlices);
-      const chunkDur = n * targetDur;
-      const offline = new OfflineAudioContext(numCh, Math.ceil(chunkDur * sr) + 64, sr);
+      /* The first slice's region starts `lead0` before its frame position
+         (its pre-roll, clamped at buffer start). Chunk-local time origin is
+         shifted back by lead0 so no scheduled time is ever negative, and the
+         PCM copy skips those lead0 samples to keep frames contiguous. */
+      const first = slices[doneSlices];
+      const lead0 = first.start - Math.max(0, first.startSample - Math.round(preOffsetMs / 1000 * sr)) / sr;
+      const chunkLen = Math.ceil((n * targetDur + lead0 + targetDur + 0.05) * sr);
+      const offline = new OfflineAudioContext(numCh, chunkLen, sr);
       const dest = offline.createGain();
       dest.gain.value = 0.9;
       dest.connect(offline.destination);
 
-      let when = 0;
+      let when = lead0;
       for (let i = 0; i < n; i++) {
         scheduleExtendedSlice(offline, dest, slices[doneSlices + i], when, targetDur);
         when += targetDur;
       }
 
       const rendered = await offline.startRendering();
-      const frames = Math.min(rendered.length, totalLen - outOffset);
+      const skip = Math.round(lead0 * sr);
+      const frames = Math.max(0, Math.min(rendered.length - skip, totalLen - outOffset));
       for (let c = 0; c < numCh; c++) {
-        outBuf.copyToChannel ? outBuf.copyToChannel(rendered.getChannelData(c).subarray(0, frames), c, outOffset)
-                             : outBuf.getChannelData(c).set(rendered.getChannelData(c).subarray(0, frames), outOffset);
+        outBuf.copyToChannel ? outBuf.copyToChannel(rendered.getChannelData(c).subarray(skip, skip + frames), c, outOffset)
+                             : outBuf.getChannelData(c).set(rendered.getChannelData(c).subarray(skip, skip + frames), outOffset);
       }
       outOffset += frames;
       doneSlices += n;

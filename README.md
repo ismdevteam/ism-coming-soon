@@ -21,7 +21,13 @@ Every screen that opens a rendered player derives the **same timeline from the s
 1. **Syncs its clock** against an internet time source ([time.now](https://time.now)) with RTT/2 compensation. The player locks only after **3 successful fetches** (retried every 3 s on failure), then re-checks periodically (5–30 s or 1–4 bars, configurable). An OS-clock-only mode works fully offline at reduced accuracy; an optional warning is shown if the time source is required but unreachable.
 2. **Computes its position** as a pure function of UTC time: the show occupies fixed-duration slots on a continuous epoch-aligned grid (anchors: UTC minute boundary, UTC second boundary, or local start). Short shows repeat every `ceil(duration)` seconds with no dead time; long shows every `ceil(duration/1 min)` minutes.
 3. **Displays frames, not video.** A show is a sequence of JPEG frames at 24 fps (a frame index is a pure function of elapsed time), so no video decoder is needed, seeking is instant, and a 1-frame drift is corrected within one frame — any device shows the same frame at the same moment.
-4. **Plays sound in sync.** During rendering, clip audio is sliced into exactly **1/24-second WAV pieces** — one per frame — and each piece is started at its exact frame time on a dedicated audio channel, so sound stays glued to the picture on every screen.
+4. **Plays sound in sync.** During rendering, clip audio is cut on the same 24 fps grid as the frames — one slice per frame — using the **ism-audio-timestretcher** splice algorithm. Each slice is exported as an extended `pre | slice | post` region and the player schedules one BufferSource per region at its exact frame time (120 ms lookahead on the WebAudio clock); linear anti-click fades sit at the region edges and overlapping regions simply sum on the master bus at 0.9 gain. No doubles, no FX:
+
+   ```
+   fade-in |← pre offset →|  slice = 1/24 s frame audio  |← post offset →| fade-out
+   ```
+
+   The five splice values (pre offset, post offset, anti-click fade, loop next-pass offset, outgoing fade-out) are configured in **File → Project Settings → Audio** (defaults 2 / 0 / 1.5 / 2 / 2 ms), stored in the project file, and baked into every render. When a slice is shorter than its frame slot (e.g. audio slower than the project BPM) it loops with the crossfade formed by the two loop values. The original loop BPM is the project BPM.
 
 Because synchronization is a function of the wall clock — not of the network — the same files run from a USB stick or a local folder with no connectivity at all.
 
@@ -50,6 +56,7 @@ A single-file desktop web app (no install, no build step) that covers the whole 
 |---|---|
 | [`ism-hls-web-editor.html`](ism-hls-web-editor.html) | The HLS(ISM) web editor (single file, works from GitHub Pages or locally). |
 | [`ism-hls-demo1.html`](ism-hls-demo1.html) | Rendered demo show (single-file player with embedded frames + audio). |
+| [`ism-audio-timestretcher.html`](ism-audio-timestretcher.html) | Standalone Beats-mode 1/128 audio timestretcher — the reference implementation of the splice algorithm the player uses (test tool with presets, project save, WAV export). |
 | [`index.html`](index.html) | Matrix-style "coming soon" animation — the first public HLS(ISM) demo (UTC-anchored 1-minute loop, deterministic seeded rain, dual SMPTE timecodes). |
 | [`ismsynchroad.html`](ismsynchroad.html) | Wrapper to mirror the live site on your own domain (shows your domain in the footer, with no-JS / in-app-browser fallback). |
 | [`usb-offline.html`](usb-offline.html) | Symlink to `index.html` for USB distribution. |

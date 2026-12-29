@@ -661,7 +661,7 @@ accept=".hlsism,.json,.mp4,.mov,.webm,.m4v,.gif,.png,.apng,.jpg,.jpeg">
 <script>
 'use strict';
 window.__HLS_BOOTED = true;
-const APP = { name: 'ism-hls-web-editor', version: '0.9.23' };
+const APP = { name: 'ism-hls-web-editor', version: '0.9.24' };
 
 /* ---------------- credits / links ---------------- */
 const CREDIT = {
@@ -3247,8 +3247,31 @@ var clockSynced = false;
 var netFailed = false;
 var t0Local = Date.now();
 if (anchor === 'local' || timeSrc === 'os') clockSynced = true;
-if (timeSrc !== 'net') setTimeout(function(){ clockSynced = true; }, 8000);
 function nowUtc(){ return wallBase + (performance.now() - perfBase) + serverOffset; }
+/* Clock discipline:
+   1. A network offset is trusted only after 3 successful time.now samples
+      agreeing within 50 ms — until then the show waits, it never silently
+      runs on the raw OS clock.
+   2. The validated net-vs-OS difference (osDrift) is remembered, in memory
+      and in localStorage (6 h), and only that remembered value is used for
+      the OS fallback when time.now becomes unreachable — so a fallback
+      keeps the known correction instead of assuming the OS clock is right.
+   3. Small corrections (<40 ms) track every poll. Large corrections need
+      two consecutive agreeing samples before they are applied, so a single
+      noisy response (e.g. whole-second unixtime) can no longer jump the
+      show by hundreds of milliseconds. */
+var netValid = false, pendingOff = null, pendingN = 0, bigOff = null, bigN = 0;
+var osDrift = null;
+try { var driftStore = JSON.parse(localStorage.getItem('pbTimeDrift') || 'null');
+if (driftStore && isFinite(driftStore.o) && (Date.now() - driftStore.t) < 21600000) { osDrift = driftStore.o; pendingOff = osDrift; pendingN = 1; } } catch (e0) {}
+function applyOffset(off){
+serverOffset = off; wallBase = Date.now(); perfBase = performance.now();
+if (typeof metro !== 'undefined') metro.next = 0;
+}
+function rememberDrift(){
+osDrift = (wallBase + (performance.now() - perfBase) + serverOffset) - Date.now();
+try { localStorage.setItem('pbTimeDrift', JSON.stringify({ o: osDrift, t: Date.now() })); } catch (e1) {}
+}
 function syncClock(){
 var w0 = Date.now(), p0 = performance.now();
 fetch('https://time.now/developer/api/time?timezone=UTC',{cache:'no-store'})
@@ -3257,13 +3280,26 @@ fetch('https://time.now/developer/api/time?timezone=UTC',{cache:'no-store'})
 var ms = typeof d.utc_datetime === 'string' ? Date.parse(d.utc_datetime) : (d.unixtime || 0) * 1000;
 if (!ms) return;
 var off = ms - (w0 + (performance.now() - p0) / 2);
-if (Math.abs(off - serverOffset) >= 40) { serverOffset = off; wallBase = Date.now(); perfBase = performance.now(); if (typeof metro !== 'undefined') metro.next = 0; }
-syncCount++; if (syncCount >= 3) clockSynced = true; netFailed = false;
-scheduleSync(syncCount < 3 ? 1000 : syncSec * 1000);
-}).catch(function(){ if (timeSrc === 'net') netFailed = true; scheduleSync(3000); });
+if (pendingOff != null && Math.abs(off - pendingOff) < 50) { pendingN++; pendingOff += (off - pendingOff) / pendingN; }
+else { pendingOff = off; pendingN = 1; bigOff = null; bigN = 0; }
+if (!netValid) {
+if (pendingN >= 3) { netValid = true; applyOffset(pendingOff); rememberDrift(); clockSynced = true; }
+} else if (Math.abs(off - serverOffset) < 40) {
+applyOffset(off); rememberDrift();
+} else if (bigOff != null && Math.abs(off - bigOff) < 40) {
+bigN++; bigOff += (off - bigOff) / bigN;
+if (bigN >= 2) { applyOffset(bigOff); rememberDrift(); bigOff = null; bigN = 0; }
+} else { bigOff = off; bigN = 1; }
+netFailed = false;
+scheduleSync(!netValid ? 1000 : syncSec * 1000);
+}).catch(function(){
+netFailed = true;
+if (!netValid && timeSrc !== 'net' && osDrift != null) { applyOffset(osDrift); clockSynced = true; }
+scheduleSync(3000);
+});
 }
 var syncSec = ((M.project && M.project.syncSec) || 16);
-var syncCount = 0, syncTimer = null;
+var syncTimer = null;
 function scheduleSync(delay){ if (syncTimer) clearTimeout(syncTimer); syncTimer = setTimeout(syncClock, delay); }
 if (timeSrc !== 'os') syncClock();
 /* ---------- media setup ---------- */
@@ -3916,7 +3952,7 @@ function showUserManual() {
     '· <b>Timeline mode</b> — count time in seconds (stopwatch) or beats (1-2-3-4) while editing. Players always play by the wall clock.<br>' +
     '· <b>Snap to beat grid</b> — ON makes clip edges stick to the beat lines so cuts land on the music.<br>' +
     '· <b>Loop anchor</b> — when screens start the show. <i>UTC minute boundary</i>: all screens start together every time the clock hits :00 — best for many screens. <i>UTC second boundary</i>: starts every full second (good for short shows). <i>Local player start</i>: each screen starts whenever it is opened (screens will <b>not</b> match each other).<br>' +
-    '· <b>Sync source</b> — whose clock a rendered player trusts. <i>Auto</i>: ask the internet clock (time.now), fall back to the computer clock after 8 s. <i>time.now only</i>: trust only the internet clock — if it cannot be reached the show waits and shows a warning. <i>OS clock only</i>: never use the internet (fine offline, but screens can slowly drift apart).<br>' +
+    '· <b>Sync source</b> — whose clock a rendered player trusts. <i>Auto</i>: ask the internet clock (time.now). The clock is trusted only after 3 successful samples agree, and the measured net-vs-OS difference is remembered — the OS fallback (used if time.now later fails) keeps that remembered correction instead of assuming the OS clock is right. <i>time.now only</i>: trust only the internet clock — if it cannot be reached the show waits and shows a warning. <i>OS clock only</i>: never use the internet (fine offline, but screens can slowly drift apart).<br>' +
     '· <b>Re-sync interval</b> — how often a player checks the internet clock again. In <i>seconds</i> mode: 4, 16 (default) or 32 seconds; in <i>beats</i> mode: 1, 2 (default) or 4 bars. Smaller keeps screens tighter together.<br>' +
     '· <b>Notes</b> — a private sticky note saved with the project.</p>' +
     H('6. Rendering (File → Render As…)') +

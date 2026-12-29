@@ -18,7 +18,7 @@
 
 Every screen that opens a rendered player derives the **same timeline from the same wall clock** — no sync cables, no genlock hardware, no "3, 2, 1". Each player:
 
-1. **Syncs its clock** against an internet time source ([time.now](https://time.now)) with RTT/2 compensation. The player locks only after **3 successful fetches** (retried every 3 s on failure), then re-checks periodically (5–30 s or 1–4 bars, configurable). An OS-clock-only mode works fully offline at reduced accuracy; an optional warning is shown if the time source is required but unreachable.
+1. **Syncs its clock** against an internet time source ([time.now](https://time.now)) with RTT/2 compensation. The player locks only after **3 successful fetches** (retried every 3 s on failure), then re-checks periodically (every 4 / 16 / 32 s in seconds mode, or 1 / 2 / 4 bars in beats mode, configurable). An OS-clock-only mode works fully offline at reduced accuracy; an optional warning is shown if the time source is required but unreachable.
 2. **Computes its position** as a pure function of UTC time: the show occupies fixed-duration slots on a continuous epoch-aligned grid (anchors: UTC minute boundary, UTC second boundary, or local start). Short shows repeat every `ceil(duration)` seconds with no dead time; long shows every `ceil(duration/1 min)` minutes.
 3. **Displays frames, not video.** A show is a sequence of JPEG frames at 24 fps (a frame index is a pure function of elapsed time), so no video decoder is needed, seeking is instant, and a 1-frame drift is corrected within one frame — any device shows the same frame at the same moment.
 4. **Plays sound in sync.** During rendering, clip audio is cut on the same 24 fps grid as the frames — one slice per frame — using the **ism-audio-timestretcher** splice algorithm. Each slice is exported as an extended `pre | slice | post` region and the player schedules one BufferSource per region at its exact frame time (120 ms lookahead on the WebAudio clock); linear anti-click fades sit at the region edges and overlapping regions simply sum on the master bus at 0.9 gain. No doubles, no FX:
@@ -36,7 +36,7 @@ Because synchronization is a function of the wall clock — not of the network �
 A single-file desktop web app (no install, no build step) that covers the whole workflow:
 
 - **Import** pictures and video clips, arrange the playlist, trim clips (with Set-from-playhead / Reset buttons), set per-clip play count, zoom/pan/colour.
-- **Project settings**: title, BPM, timeline mode (seconds/beats), beat snapping, **loop anchor** (when screens start the show), **sync source** (time.now with OS fallback / time.now only / OS clock only) and **re-sync interval** (seconds or bars, matching the timeline mode).
+- **Project settings**: title, BPM, timeline mode (seconds/beats), beat snapping, **loop anchor** (when screens start the show), **sync source** (time.now with OS fallback / time.now only / OS clock only) and **re-sync interval** (4 / 16 / 32 s in seconds mode, 1 / 2 / 4 bars in beats mode; 16 s / 2 bars by default).
 - **Render** to:
   - **HTML (single-file)** — one portable `.html` with all frames (and audio) embedded as base64; works offline from `file://` or USB.
   - **HLSISM package (`.hlsism`)** — a ZIP (`index.html` + `src/frame_*.jpg` + `audio/frame_*.wav` + `project.json`); lightweight and re-openable in the editor.

@@ -3867,7 +3867,7 @@ function showUserManual() {
     '· <b>Snap to beat grid</b> — ON makes clip edges stick to the beat lines so cuts land on the music.<br>' +
     '· <b>Loop anchor</b> — when screens start the show. <i>UTC minute boundary</i>: all screens start together every time the clock hits :00 — best for many screens. <i>UTC second boundary</i>: starts every full second (good for short shows). <i>Local player start</i>: each screen starts whenever it is opened (screens will <b>not</b> match each other).<br>' +
     '· <b>Sync source</b> — whose clock a rendered player trusts. <i>Auto</i>: ask the internet clock (time.now), fall back to the computer clock after 8 s. <i>time.now only</i>: trust only the internet clock — if it cannot be reached the show waits and shows a warning. <i>OS clock only</i>: never use the internet (fine offline, but screens can slowly drift apart).<br>' +
-    '· <b>Re-sync interval</b> — how often a player checks the internet clock again: 5, 10 (default) or 30 seconds. Smaller keeps screens tighter together.<br>' +
+    '· <b>Re-sync interval</b> — how often a player checks the internet clock again. In <i>seconds</i> mode: 4, 16 (default) or 32 seconds; in <i>beats</i> mode: 1, 2 (default) or 4 bars. Smaller keeps screens tighter together.<br>' +
     '· <b>Notes</b> — a private sticky note saved with the project.</p>' +
     H('6. Rendering (File → Render As…)') +
     '<p>· <b>HTML (single-file)</b> — one portable .html file with everything inside. Works offline from USB or file://, no video decoder needed, frame-accurate 24 fps. Easiest to share; larger file.<br>' +
@@ -3877,28 +3877,45 @@ function showUserManual() {
     '· The status line shows progress, e.g. “4416 frames / 24 fps = 184 s total”.</p>' +
     H('6½. Audio engine — how the sound is sliced (ism-audio-timestretcher)') +
     '<p>During render, each clip\'s audio track is cut on the same 24 fps grid as the pictures: one <b>slice</b> per frame. Every slice is exported with extra audio around it, and the player splices the slices exactly like the <b>ism-audio-timestretcher</b> tool — one BufferSource per extended region, linear fades, overlapping regions simply summed on the master bus at 0.9 gain, scheduled 120 ms ahead on the audio clock. No doubles, no FX.</p>' +
-    '<svg viewBox="0 0 720 240" width="100%" style="background:#0b0e14;border:1px solid #2f3546;border-radius:8px;margin:.4rem 0" xmlns="http://www.w3.org/2000/svg">' +
-    '<text x="10" y="18" fill="#8b93a7" font-size="11">one slice-clip = "pre | slice | post" — the slice part always starts exactly on its frame time</text>' +
-    '<rect x="60" y="60" width="90" height="46" fill="rgba(77,227,227,.15)" stroke="#4de3e3" stroke-dasharray="4 3"/>' +
-    '<rect x="150" y="60" width="300" height="46" fill="rgba(32,144,254,.22)" stroke="#2090fe"/>' +
-    '<rect x="450" y="60" width="90" height="46" fill="rgba(77,227,227,.15)" stroke="#4de3e3" stroke-dasharray="4 3"/>' +
-    '<polygon points="60,60 78,60 78,106 60,106" fill="rgba(255,255,255,.30)"/>' +
-    '<polygon points="540,60 522,60 522,106 540,106" fill="rgba(255,255,255,.30)"/>' +
-    '<text x="105" y="86" fill="#4de3e3" font-size="11" text-anchor="middle">pre</text>' +
-    '<text x="300" y="86" fill="#e7eaf2" font-size="12" text-anchor="middle">slice = 1/24 s frame audio</text>' +
-    '<text x="495" y="86" fill="#4de3e3" font-size="11" text-anchor="middle">post</text>' +
-    '<line x1="150" y1="40" x2="150" y2="120" stroke="#f472b6" stroke-width="1.5"/>' +
-    '<polygon points="150,120 146,112 154,112" fill="#f472b6"/>' +
-    '<text x="150" y="134" fill="#f472b6" font-size="11" text-anchor="middle">frame time (exact)</text>' +
-    '<text x="66" y="52" fill="#e7eaf2" font-size="10">fade-in</text>' +
-    '<text x="498" y="52" fill="#e7eaf2" font-size="10">fade-out</text>' +
-    '<text x="60" y="156" fill="#8b93a7" font-size="10">⟵ pre offset (ms) — audio taken from before the slice</text>' +
-    '<text x="60" y="172" fill="#8b93a7" font-size="10">post offset (ms) — audio taken from after the slice ⟶</text>' +
-    '<text x="60" y="194" fill="#8b93a7" font-size="10">▲▼ anti-click fade (ms) — linear fade at each region edge (clamp: 45% of region)</text>' +
-    '<text x="60" y="214" fill="#8b93a7" font-size="10">loop mode (slice shorter than its frame slot): next pass starts "loop next-pass offset" before the previous pass ends,</text>' +
-    '<text x="60" y="228" fill="#8b93a7" font-size="10">while the outgoing pass fades over "outgoing fade-out length"; set both equal for a textbook crossfade. Original loop BPM = project BPM.</text>' +
+    '<svg viewBox="0 0 720 356" width="100%" style="background:#0b0e14;border:1px solid #2f3546;border-radius:8px;margin:.4rem 0" xmlns="http://www.w3.org/2000/svg">' +
+    '<text x="10" y="16" fill="#c9d1d9" font-size="12" font-weight="bold">①–③ one slice-clip = "pre | slice | post" (normal case)</text>' +
+    '<rect x="70" y="52" width="80" height="42" fill="rgba(77,227,227,.15)" stroke="#4de3e3" stroke-dasharray="4 3"/>' +
+    '<rect x="150" y="52" width="320" height="42" fill="rgba(32,144,254,.22)" stroke="#2090fe"/>' +
+    '<rect x="470" y="52" width="80" height="42" fill="rgba(77,227,227,.15)" stroke="#4de3e3" stroke-dasharray="4 3"/>' +
+    '<polygon points="70,52 92,52 92,94 70,94" fill="rgba(244,114,182,.45)"/>' +
+    '<polygon points="550,52 528,52 528,94 550,94" fill="rgba(244,114,182,.45)"/>' +
+    '<text x="110" y="76" fill="#4de3e3" font-size="11" text-anchor="middle">pre</text>' +
+    '<text x="310" y="76" fill="#e7eaf2" font-size="12" text-anchor="middle">slice = 1/24 s of the sound</text>' +
+    '<text x="510" y="76" fill="#4de3e3" font-size="11" text-anchor="middle">post</text>' +
+    '<line x1="150" y1="42" x2="150" y2="104" stroke="#f472b6" stroke-width="1.5"/>' +
+    '<polygon points="150,104 146,96 154,96" fill="#f472b6"/>' +
+    '<text x="150" y="118" fill="#f472b6" font-size="10" text-anchor="middle">frame time (exact)</text>' +
+    '<circle cx="110" cy="40" r="8" fill="#4de3e3"/><text x="110" y="44" fill="#06121a" font-size="11" font-weight="bold" text-anchor="middle">1</text>' +
+    '<circle cx="510" cy="40" r="8" fill="#4de3e3"/><text x="510" y="44" fill="#06121a" font-size="11" font-weight="bold" text-anchor="middle">2</text>' +
+    '<circle cx="81" cy="40" r="8" fill="#f472b2"/><text x="81" y="44" fill="#06121a" font-size="11" font-weight="bold" text-anchor="middle">3</text>' +
+    '<circle cx="539" cy="40" r="8" fill="#f472b2"/><text x="539" y="44" fill="#06121a" font-size="11" font-weight="bold" text-anchor="middle">3</text>' +
+    '<text x="70" y="140" fill="#8b93a7" font-size="10">③ is drawn TWICE on purpose: the Anti-click fade is ONE setting, applied at BOTH ends of the slice-clip —</text>' +
+    '<text x="70" y="154" fill="#8b93a7" font-size="10">the pink fade-in wedge at the start and the pink fade-out wedge at the end are the same number of milliseconds.</text>' +
+    '<text x="10" y="170" fill="#c9d1d9" font-size="12" font-weight="bold">④–⑤ loop mode (only when the sound piece is shorter than its frame slot)</text>' +
+    '<rect x="70" y="200" width="210" height="34" fill="rgba(32,144,254,.22)" stroke="#2090fe"/>' +
+    '<rect x="260" y="200" width="210" height="34" fill="rgba(32,144,254,.30)" stroke="#2090fe"/>' +
+    '<rect x="260" y="200" width="20" height="34" fill="rgba(77,227,227,.45)"/>' +
+    '<rect x="244" y="200" width="36" height="34" fill="rgba(167,139,250,.5)"/>' +
+    '<text x="175" y="221" fill="#e7eaf2" font-size="11" text-anchor="middle">pass 1 (the slice, repeated)</text>' +
+    '<text x="365" y="221" fill="#e7eaf2" font-size="11" text-anchor="middle">pass 2</text>' +
+    '<line x1="280" y1="194" x2="280" y2="240" stroke="#4de3e3" stroke-width="1"/>' +
+    '<line x1="260" y1="194" x2="260" y2="240" stroke="#4de3e3" stroke-width="1"/>' +
+    '<line x1="256" y1="198" x2="284" y2="198" stroke="#4de3e3" stroke-width="1"/>' +
+    '<text x="270" y="254" fill="#4de3e3" font-size="10" text-anchor="middle">④</text>' +
+    '<circle cx="262" cy="188" r="8" fill="#4de3e3"/><text x="262" y="192" fill="#06121a" font-size="11" font-weight="bold" text-anchor="middle">4</text>' +
+    '<circle cx="262" cy="276" r="8" fill="#a78bfa"/><text x="262" y="280" fill="#06121a" font-size="11" font-weight="bold" text-anchor="middle">5</text>' +
+    '<text x="276" y="280" fill="#a78bfa" font-size="10">⑤ = the purple tail of pass 1, faded out over the Outgoing fade-out length</text>' +
+    '<text x="70" y="306" fill="#8b93a7" font-size="10">④ = Loop next-pass offset — pass 2 starts this many ms BEFORE pass 1 ends (the small overlap zone).</text>' +
+    '<text x="70" y="324" fill="#8b93a7" font-size="10">For a clean crossfade set ④ and ⑤ to the same value. ① ② ③ always apply; ④ ⑤ only apply when the sound loops inside its slot.</text>' +
+    '<text x="70" y="342" fill="#e7eaf2" font-size="11">① Pre offset (ms) · ② Post offset (ms) · ③ Anti-click fade (ms, BOTH ends) · ④ Loop next-pass offset (ms) · ⑤ Outgoing fade-out length (ms)</text>' +
+    '<text x="70" y="352" fill="#8b93a7" font-size="10">Original loop BPM = project BPM.</text>' +
     '</svg>' +
-    '<p>All five values are configured in <b>File → Project Settings → Audio</b> (defaults: pre 2 ms, post 0 ms, anti-click 1.5 ms, loop next-pass 2 ms, outgoing fade-out 2 ms), stored in the project file, and baked into every render. In the common case (video audio at the project BPM) slices are never shorter than their slot, so loop-mode values do not engage.</p>' +
+    '<p>The numbers on the picture are the same for every slice-clip, and each number is one setting in <b>File → Project Settings → Audio</b>: <b>1</b> = Pre offset (default 2 ms) — extra sound taken from just BEFORE the slice; <b>2</b> = Post offset (0 ms) — extra sound taken from just AFTER the slice; <b>3</b> = Anti-click fade (1.5 ms) — a tiny volume ramp at BOTH ends of the slice-clip so the joints do not click (there is no separate "fade-in" setting: the fade-in at the start and the fade-out at the end are both setting 3); <b>4</b> and <b>5</b> matter only when a piece of sound is shorter than its frame slot and has to loop: <b>4</b> = Loop next-pass offset (2 ms) — how early the next repeat starts, <b>5</b> = Outgoing fade-out length (2 ms) — how fast the previous repeat goes quiet. All values are stored in the project file and baked into every render.</p>' +
     H('7. The rendered player (what your screens show)') +
     '<p>· On open it quietly syncs its clock (three quick checks with the internet clock), then joins the show exactly on time. Before that you see a spinner or a short syncing message.<br>' +
     '· Moving the mouse (or touching) shows a small status text top-left and a <b>⚙ settings</b> icon top-right; both hide after 3 seconds.<br>' +

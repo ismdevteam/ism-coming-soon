@@ -35,28 +35,32 @@ Because synchronization is a function of the wall clock — not of the network �
 
 ## The editor (ism-hls-web-editor.html)
 
-A single-file desktop web app (no install, no build step) that covers the whole workflow:
+A single-file desktop web app (no install, no build step) that covers the whole workflow. **Current version: v0.9.40.**
 
 - **Import** pictures and video clips, arrange the playlist, trim clips (with Set-from-playhead / Reset buttons), set per-clip play count, zoom/pan/colour.
-- **Project settings**: title, BPM, timeline mode (seconds/beats), beat snapping, **loop anchor** (when screens start the show), **sync source** (time.now with OS fallback / time.now only / OS clock only) and **re-sync interval** (4 / 16 / 32 s in seconds mode, 1 / 2 / 4 bars in beats mode; 16 s / 2 bars by default).
+- **Project settings**: title, BPM, timeline mode (seconds/beats), beat snapping, **loop anchor** (when screens start the show), **sync source** (time.now with OS fallback / time.now only / OS clock only) and **re-sync interval** (4 / 16 / 32 s in seconds mode, 1 / 2 / 4 bars in beats mode; 16 s / 2 bars by default). **Audio** opens an embedded ism-audio-timestretcher popup — waveform of the spliced master, transport, all five splice values with per-row reset, live debounced recompute through the exact render path, *Save to project*, and Export/Import of `.tspreset.json` presets (compatible with the standalone timestretcher).
 - **Render** to:
   - **HTML (single-file)** — one portable `.html` with all frames (and audio) embedded as base64; works offline from `file://` or USB.
   - **HLSISM package (`.hlsism`)** — a ZIP (`index.html` + `src/frame_*.jpg` + `audio/frame_*.wav` + `project.json`); lightweight and re-openable in the editor.
-  - MP4/WebM and APNG for debug/preview only (they do not play in UTC sync).
-- Quality/size slider per render (default settable in Edit → Preferences).
+  - **HLSISM MP4 package (`.hlsismp`)** — the compact production format: video as H.264 MP4 segments (one segment per 24 frames) plus AAC 48 kHz audio slices, converted from the captured frames by the bundled FFmpeg API service (`tools/ffmpeg-api.py`, set its address in Edit → Preferences) or locally with `tools/make-mp4s.sh`. The render is blocked with an alert until the API answers, and the editor learns from past renders to show **elapsed and statistics-based remaining time** for every stage.
+  - MP4/WebM, APNG and GIF for debug/preview only (they do not play in UTC sync).
+- Frame scale **and** quality sliders per render (both default 100%, settable in Edit → Preferences).
+- **Debug controllers** (Edit → Preferences, off by default): rendered players then embed a debug settings panel — metronome, BPM, timeline mode, snap, loop anchor, sync source, re-sync interval and all five splice values, each row with a reset-to-render-time button; anchor/source/interval/splice changes apply live without reloading.
+- Player JSON is emitted in bounded chunks, so renders of any length (tested to thousands of frames) no longer hit browser string-length limits.
 
 ## The rendered player
 
 - Shows a colour-coded spinner while loading/syncing — **green** when starting on a stored drift, **amber** while syncing, **red** after 45 s of unsuccessful sync — then joins the show exactly on time. No text is shown, so the player stays language-neutral.
-- Moving the mouse/touch reveals a status readout (frame, beat clock, UTC, buffering) and a **⚙ settings** icon; both auto-hide after 3 s.
-- Settings: **metronome click** (lookahead-scheduled on the WebAudio clock, off by default), **countdown before next screening** (off by default — otherwise black), and an **audio** toggle.
+- Moving the mouse/touch reveals a status readout (frame, beat clock, UTC, buffering) and a single large **sound on/off icon** (🔇/🔊, top-right); both auto-hide after 3 s. When the render includes debug controllers, a **⚙ settings** icon opens the debug panel instead.
+- `.hlsism` players decode frames as JPEG data; `.hlsismp` players use a WebCodecs `VideoDecoder` pipeline (decode-ahead, minimal in-house MP4 demuxer) with a `<video>`-element pool fallback where WebCodecs is unavailable.
 - Tapping the screen only requests fullscreen; on iOS "Add to Home Screen" launches it chromeless.
 
 ## Repository contents
 
 | File | What it is |
 |---|---|
-| [`ism-hls-web-editor.html`](ism-hls-web-editor.html) | The HLS(ISM) web editor (single file, works from GitHub Pages or locally). |
+| [`ism-hls-web-editor.html`](ism-hls-web-editor.html) | The HLS(ISM) web editor, v0.9.40 (single file, works from GitHub Pages or locally). |
+| [`tools/ffmpeg-api.py`](tools/ffmpeg-api.py) | Local FFmpeg conversion service for `.hlsismp` renders (POST zip → MP4 segments + AAC slices). |
 | [`ism-hls-demo1.html`](ism-hls-demo1.html) | Rendered demo show (single-file player with embedded frames + audio). |
 | [`ism-audio-timestretcher.html`](ism-audio-timestretcher.html) | Standalone Beats-mode 1/128 audio timestretcher — the reference implementation of the splice algorithm the player uses (test tool with presets, project save, WAV export). |
 | [`index.html`](index.html) | Matrix-style "coming soon" animation — the first public HLS(ISM) demo (UTC-anchored 1-minute loop, deterministic seeded rain, dual SMPTE timecodes). |

@@ -257,6 +257,10 @@ border-radius: 6px; padding: .35rem .5rem; font-size: .82rem; font-family: inher
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--hl-accent); }
 .field input:disabled, .field select:disabled, .field textarea:disabled { opacity: .5; cursor: not-allowed; }
 .field .row2 { display: flex; gap: .5rem; } .field .row2 > * { flex: 1; }
+#psTsPanel .tsInputRow { display: flex; align-items: center; gap: .45rem; }
+#psTsPanel .tsInputRow input { flex: 1; min-width: 0; }
+#psTsPanel .btn.rst { padding: .35rem .6rem; font-size: .78rem; background: #2a1e3f; color: #a78bfa; border-color: #7c3aed; }
+#psTsPanel .btn.rst:hover:not(:disabled) { background: #3a2a5a; border-color: #a78bfa; }
 .kv { display: flex; justify-content: space-between; font-size: .78rem; padding: .18rem 0; border-bottom: 1px dashed #262c3b; }
 .kv b { color: var(--hl-cyan); font-weight: 500; font-family: var(--hl-mono); }
 .slider-field { display: flex; align-items: center; gap: .4rem; font-size: .75rem; margin-bottom: .4rem; }
@@ -401,7 +405,7 @@ background: rgba(32,144,254,.18);
 <div class="menu-sep"></div>
 <div class="menu-label">Render</div>
 <div class="menu-item" data-cmd="renderDialogHlsism">Render As… (HLSISM)<span class="sc">24 fps</span></div>
-<div class="menu-item" data-cmd="renderDialogVideo">Render As… (MP4/APNG)<span class="sc">24 fps</span></div>
+<div class="menu-item" data-cmd="renderDialogVideo">Render As… (HLSISM MP4)<span class="sc">24 fps</span></div>
 <div class="menu-sep"></div>
 <div class="menu-item" data-cmd="quit">Close Project<span class="sc">Ctrl+Q</span></div>
 </div>
@@ -426,10 +430,14 @@ background: rgba(32,144,254,.18);
 <div class="menu-item" data-cmd="mute"><span>Mute / unmute</span><b id="mMute">off</b></div>
 <div class="menu-sep"></div>
 <div class="menu-label">Render</div>
+<div class="menu-item" style="pointer-events:auto;gap:.6rem"><span>Frame scale</span>
+<input type="range" id="mRenderScale" min="10" max="100" step="5" value="100" style="flex:1;accent-color:var(--hl-accent);pointer-events:auto"><b id="mRenderScaleVal" class="mono">100%</b></div>
 <div class="menu-item" style="pointer-events:auto;gap:.6rem"><span>Quality</span>
-<input type="range" id="mRenderQ" min="0" max="100" value="50" style="flex:1;accent-color:var(--hl-accent);pointer-events:auto"><b id="mRenderQVal" class="mono">50%</b></div>
-<div class="menu-item" style="pointer-events:auto;gap:.6rem"><span>Show metronome in HTML (single-file) and HLSISM package (.hlsism) settings</span>
-<input type="checkbox" id="mShowMetro" style="pointer-events:auto"></div>
+<input type="range" id="mRenderQ" min="0" max="100" value="100" style="flex:1;accent-color:var(--hl-accent);pointer-events:auto"><b id="mRenderQVal" class="mono">100%</b></div>
+<div class="menu-item" style="pointer-events:auto;gap:.6rem"><span>FFmpeg API service URL (empty = HLSISM MP4 disabled)</span>
+<input type="text" id="mFfmpegApi" placeholder="127.0.0.1:7777" style="flex:1;pointer-events:auto;background:var(--hl-bg);border:1px solid var(--hl-border);color:var(--hl-text);border-radius:6px;padding:.25rem .5rem;font-size:.75rem;min-width:11rem"></div>
+<div class="menu-item" style="pointer-events:auto;gap:.6rem"><span>Add debug controllers to rendered files</span>
+<input type="checkbox" id="mDebugCtl" style="pointer-events:auto"></div>
 </div>
 </div>
 </div>
@@ -610,8 +618,7 @@ Default 0% = neutral; −100% = minimum, +100% = maximum.
 <select id="rdFormat">
 <option value="html" selected>HTML (single-file controller + embedded frames, frame-accurate)</option>
 <option value="hlsism">HLSISM package (.hlsism — ZIP: index.html + src/*.jpg)</option>
-<option value="mp4">MP4 / WebM (MediaRecorder, real-time)</option>
-<option value="apng">APNG (animated PNG, 24 fps, lossless)</option>
+<option value="hlsismp" id="rdOptHlsismp" disabled>HLSISM MP4 package (.hlsismp — needs FFmpeg API)</option>
 </select></div>
 <div><label>Resolution</label>
 <select id="rdRes">
@@ -619,6 +626,7 @@ Default 0% = neutral; −100% = minimum, +100% = maximum.
 <option value="1920x1080">1920×1080 (1080p)</option>
 </select></div>
 </div>
+<div class="field"><label>Frame scale — <span id="rdScaleVal" class="mono">100%</span></label><input type="range" id="rdScale" min="10" max="100" step="5" value="100" style="width:100%;accent-color:#2090fe"></div>
 <div class="field"><label>Frame rate</label><input type="text" value="24 fps (fixed)" disabled></div>
 <div class="field"><label>Quality / size — <span id="rdQVal" class="mono">100% (best, as before)</span></label>
 <input type="range" id="rdQuality" min="0" max="100" value="100" style="width:100%;accent-color:#2090fe"></div>
@@ -632,13 +640,9 @@ Default 0% = neutral; −100% = minimum, +100% = maximum.
 <div style="font-size:.72rem;color:#565d70;background:#0d1017;border:1px solid #232838;border-radius:8px;padding:.55rem .7rem;margin-top:.4rem">
 <b>HTML (single-file)</b> embeds the same JPEG frames as the .hlsism package into one self-contained <code>.html</code> file (base64) with the identical light image-frame controller — no external files, no video decoder, frame-accurate 24 fps playback, works offline from <code>file://</code> or USB, and is smooth on low-power players. Because the frames are inlined it is larger than the .hlsism package — ideal for sharing/archiving a single portable file.<br>
 Per-clip zoom / pan / contrast / brightness / saturation are applied to every render. Gamma is approximate.<br>
-<b>HLSISM package (.hlsism)</b> writes a ZIP with <code>index.html</code>, <code>src/frame_*.jpg</code> and <code>project.json</code> — a frame-by-frame player with no video decoder; lightweight and easy to re-open in the editor.
+<b>HLSISM package (.hlsism)</b> writes a ZIP with <code>index.html</code>, <code>src/frame_*.jpg</code> and <code>project.json</code> — a frame-by-frame player with no video decoder; lightweight and easy to re-open in the editor.<br>
+<b>HLSISM MP4 package (.hlsismp)</b> keeps the timestretcher audio as per-frame AAC-in-MP4 slices <code>audio/frame_NNNN.mp4</code>, but stores video compactly as video-only H.264 segments <code>seg/seg_NNNN.mp4</code> with 24 frames per MP4. MP4s are built automatically via the FFmpeg API (on failure the saved intermediate includes <code>tools/make-mp4s.sh</code> to finish with local <code>ffmpeg</code>).
 </div>
-<p style="font-size:.68rem;color:var(--hl-muted);margin-top:.5rem;opacity:.85">
-<b>MP4 / WebM</b> plays the playlist in real time while the canvas is recorded. Tested and works well in Firefox only — may be buggy in other browsers (e.g. Chromium).<br>
-<b>APNG</b> seek each frame deterministically at 24 fps and encode the whole playlist into one animated file.<br>
-These two formats are intended for debugging / preview purposes only — they do <b>not</b> play in frame-accurate UTC sync like HTML (single-file) and HLSISM package (.hlsism).
-</p>
 </p>
 </div>
 <footer style="display:flex;gap:.5rem;justify-content:flex-end">
@@ -661,7 +665,7 @@ accept=".hlsism,.json,.mp4,.mov,.webm,.m4v,.gif,.png,.apng,.jpg,.jpeg">
 <script>
 'use strict';
 window.__HLS_BOOTED = true;
-const APP = { name: 'ism-hls-web-editor', version: '0.9.30' };
+const APP = { name: 'ism-hls-web-editor', version: '0.9.40' };
 
 /* ---------------- credits / links ---------------- */
 const CREDIT = {
@@ -718,9 +722,31 @@ const IDB_NAME = 'ism-hls-web-editor';
    File → Project Settings; stored in project files and passed into every
    render so the player splices exactly like the timestretcher. The
    timestretcher's "original loop BPM" is the project BPM. */
-const AUDIO_DEFAULTS = { preMs: 15, antiClickMs: 7.5, loopOverlapMs: 3, fadeOutMs: 3, postMs: 0 };
+const AUDIO_DEFAULTS = { preMs: 15, antiClickMs: 7.5, loopOverlapMs: 3, fadeOutMs: 3, postMs: 25 };
 function audioSplice() {
 return Object.assign({}, AUDIO_DEFAULTS, S.project.audio || {});
+}
+/* Render-time debug snapshot: embedded into rendered players when
+   Edit → Preferences → "Add debug controllers to rendered files" is on.
+   The player shows these values as the defaults in its debug panel and
+   every control has a Rst button returning to this snapshot. */
+function debugSnapshot() {
+const aset = audioSplice();
+return {
+project: {
+bpm: (S.project && S.project.bpm) || 120,
+timeMode: (S.project && S.project.timeMode) || 'seconds',
+snapBeats: !!(S.project && S.project.snapBeats),
+anchor: (S.project && S.project.anchor) || 'utc-minute',
+timeSrc: (S.project && S.project.timeSrc) || 'auto',
+syncSec: (S.project && S.project.syncSec) || 16,
+syncBars: (S.project && S.project.syncBars) || 2
+},
+splice: {
+preMs: aset.preMs, postMs: aset.postMs, antiClickMs: aset.antiClickMs,
+loopOverlapMs: aset.loopOverlapMs, fadeOutMs: aset.fadeOutMs
+}
+};
 }
 const IDB_VERSION = 3;
 const IDB_HANDLE_STORE = 'handles';
@@ -748,8 +774,10 @@ savePath: '',
 projectName: 'project.hlsism',
 speed: 1,
 volume: 1,
-renderQ: 50,
-showMetro: false,
+renderQ: 100,
+renderScale: 100,
+ffmpegApi: '',
+debugCtl: false,
 muted: false,
 infLoop: false,
 osdMode: 0,
@@ -794,7 +822,10 @@ E.volSlider    = $('#volSlider');
 E.mVol         = $('#mVol');
 E.mRenderQ     = $('#mRenderQ');
 E.mRenderQVal  = $('#mRenderQVal');
-E.mShowMetro   = $('#mShowMetro');
+E.mRenderScale = $('#mRenderScale');
+E.mRenderScaleVal = $('#mRenderScaleVal');
+E.mFfmpegApi   = $('#mFfmpegApi');
+E.mDebugCtl    = $('#mDebugCtl');
 E.muteBtn      = $('#muteBtn');
 E.mMute        = $('#mMute');
 E.stage        = $('#stage');
@@ -843,6 +874,9 @@ E.impCancelX   = $('#impCancelX');
 E.renderModal  = $('#renderModal');
 E.rdFormat     = $('#rdFormat');
 E.rdQuality    = $('#rdQuality');
+E.rdScale      = $('#rdScale');
+E.rdScaleVal   = $('#rdScaleVal');
+E.rdOptHlsismp = $('#rdOptHlsismp');
 E.rdQVal       = $('#rdQVal');
 E.rdRes        = $('#rdRes');
 E.rdStart      = $('#rdStart');
@@ -877,7 +911,12 @@ E.modalTitle.textContent = title;
 E.modalBody.innerHTML = html;
 E.modal.classList.add('open');
 }
-function closeModal() { E.modal.classList.remove('open'); }
+var tsCloseHook = null;
+function closeModal() {
+var hook = tsCloseHook; tsCloseHook = null;
+if (hook) { try { hook(); } catch (e) {} }
+E.modal.classList.remove('open');
+}
 /* ---------------- IndexedDB ---------------- */
 function idbOpen() {
 return new Promise(function (resolve, reject) {
@@ -1007,6 +1046,7 @@ playlist.push(entry);
 return {
 version: 3,
 savedAt: new Date().toISOString(),
+projectName: S.projectName || '',
 project: {
 title: S.project.title,
 bpm: S.project.bpm,
@@ -1022,7 +1062,9 @@ audio: Object.assign({}, AUDIO_DEFAULTS, S.project.audio || {})
 savePath: S.savePath || '',
 volume: S.volume,
 renderQ: S.renderQ,
-showMetro: !!S.showMetro,
+renderScale: S.renderScale,
+ffmpegApi: S.ffmpegApi,
+debugCtl: !!S.debugCtl,
 muted: !!S.muted,
 panels: { left: S.panelLeft !== false, right: S.panelRight !== false },
 statsOn: !!S.statsOn,
@@ -1064,6 +1106,16 @@ playlist: Array.isArray(p.playlist) ? p.playlist : []
 return null;
 }
 /* ---------------- save folder / downloads ---------------- */
+function projectBaseFileName() {
+const clean = function (s) {
+return String(s || '').replace(/\.hlsism\.json$/i, '').replace(/\.hlsism$/i, '').replace(/\.json$/i, '').replace(/[\\/:*?"<>|]+/g, '_').trim();
+};
+const fromName = clean(S.projectName);
+const fromTitle = clean(S.project.title);
+if (fromName && !/^project$/i.test(fromName)) return fromName;
+if (fromTitle && !/^Untitled HLS\(ISM\) project$/i.test(fromTitle)) return fromTitle;
+return 'preset';
+}
 function downloadBlob(blob, name) {
 const a = document.createElement('a');
 a.href = URL.createObjectURL(blob);
@@ -2425,6 +2477,30 @@ if (!E.mSavePath) return;
 E.mSavePath.textContent = S.saveDirHandle ? (S.saveDirHandle.name || 'folder') :
 (S.savePath ? S.savePath : 'none');
 }
+function stepNumericInput(el, delta) {
+const min = parseFloat(el.min), max = parseFloat(el.max);
+let v = (parseFloat(el.value) || 0) + delta;
+if (isFinite(min)) v = Math.max(min, v);
+if (isFinite(max)) v = Math.min(max, v);
+el.value = String(Math.round(v * 1000) / 1000);
+el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function wireNumericStepInput(el) {
+if (!el || el._stepWired) return;
+el._stepWired = true;
+el.addEventListener('wheel', function (e) {
+if (document.activeElement !== el) return;
+e.preventDefault();
+const step = e.shiftKey ? 10 : (e.altKey ? 0.1 : 1);
+stepNumericInput(el, (e.deltaY < 0 ? 1 : -1) * step);
+}, { passive: false });
+el.addEventListener('keydown', function (e) {
+if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+e.preventDefault();
+const step = e.shiftKey ? 10 : (e.altKey ? 0.1 : 1);
+stepNumericInput(el, (e.key === 'ArrowUp' ? 1 : -1) * step);
+});
+}
 /* ---------------- Project Settings modal ---------------- */
 function openProjectSettings() {
 const html =
@@ -2476,6 +2552,8 @@ const html =
 '<div class="field"><label>Loop next-pass offset (ms)</label><input type="number" id="psAudioLo" value="' + (S.project.audio && S.project.audio.loopOverlapMs != null ? S.project.audio.loopOverlapMs : AUDIO_DEFAULTS.loopOverlapMs) + '" min="0.1" step="0.1"></div>' +
 '<div class="field"><label>Outgoing fade-out length (ms)</label><input type="number" id="psAudioFo" value="' + (S.project.audio && S.project.audio.fadeOutMs != null ? S.project.audio.fadeOutMs : AUDIO_DEFAULTS.fadeOutMs) + '" min="0.1" step="0.1"></div>' +
 '<p style="font-size:.7rem;color:var(--hl-muted);margin:-.2rem 0 .6rem">Original loop BPM = project BPM (' + (S.project.bpm || 120) + '). Values are stored in the project file and baked into every render\'s audio meta.</p>' +
+'<div class="field"><button class="btn" id="psTsOpen">Show ism-audio-timestretcher…</button></div>' +
+'<div id="psTsPanel" style="display:none;border-top:1px solid var(--hl-border);margin-top:.6rem;padding-top:.6rem"></div>' +
 '<div class="field"><label>Notes</label><textarea id="psNotes" rows="3">' + escapeHtml(S.project.notes) + '</textarea></div>' +
 '<p style="font-size:.75rem;color:var(--hl-muted)">All settings are stored with the project and restored from localStorage on reload.</p>';
 openModal('Project Settings', html);
@@ -2520,6 +2598,234 @@ S.project.audio[cfg[1]] = v;
 scheduleLSSave();
 });
 });
+['psBpm', 'psAudioPre', 'psAudioPost', 'psAudioAc', 'psAudioLo', 'psAudioFo'].forEach(function (id) {
+wireNumericStepInput(document.getElementById(id));
+});
+var tsOpenBtn = document.getElementById('psTsOpen');
+if (tsOpenBtn) tsOpenBtn.addEventListener('click', function () { toggleTimestretcher(); });
+}
+
+/* ================================================================
+ISM Audio Timestretcher popup — embedded splice lab. Auditions the
+EXACT render path (buildAudioSlices + offline master splice) with a
+working copy of the splice params; saving writes S.project.audio.
+Preset files are interchangeable with the standalone
+ism-audio-timestretcher.html tool. */
+function toggleTimestretcher() {
+const panel = document.getElementById('psTsPanel');
+if (!panel) return;
+if (panel.style.display === 'none') openTimestretcher();
+else if (panel._tsHide) panel._tsHide();
+}
+function openTimestretcher() {
+const panel = document.getElementById('psTsPanel');
+const toggleBtn = document.getElementById('psTsOpen');
+if (!panel || !toggleBtn) return;
+if (panel._tsBuilt) { panel.style.display = 'block'; toggleBtn.textContent = 'Hide ism-audio-timestretcher…'; return; }
+panel._tsBuilt = true;
+panel.style.display = 'block';
+toggleBtn.textContent = 'Hide ism-audio-timestretcher…';
+const start = audioSplice();
+const tsW = Object.assign({}, start);
+let tsOrigBpm = 120, tsBuffer = null, tsRecomputing = false;
+let tsCtx = null, tsSrcNode = null, tsPlayStartCtx = 0, tsPlayOffset = 0, tsPlaying = false, tsLoop = true;
+panel.innerHTML =
+'<div class="menu-label" style="margin-top:.2rem">ism-audio-timestretcher <span style="color:var(--hl-muted);font-size:.72rem">— live splice preview</span></div>' +
+'<div class="field row2">' +
+'<div><label>Tempo (project BPM)</label><input type="text" id="tsBpm" disabled value="' + (S.project.bpm || 120) + '"></div>' +
+'<div><label>Original loop BPM</label><input type="number" id="tsOrigBpm" value="120" min="20" max="400" step="0.1"></div>' +
+'</div>' +
+'<div id="tsRows"></div>' +
+'<div class="field"><label>Spliced master waveform</label>' +
+'<canvas id="tsWave" width="560" height="110" style="width:100%;background:#0a0d13;border-radius:8px;border:1px solid var(--hl-border)"></canvas>' +
+'<div class="mono" id="tsStatus" style="font-size:.7rem;color:var(--hl-muted);margin-top:.3rem">Rendering splice preview…</div></div>' +
+'<div style="display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap;padding:.2rem 0 .4rem">' +
+'<button class="btn" id="tsPlay" title="Play">▶</button>' +
+'<button class="btn" id="tsStop" title="Stop">■</button>' +
+'<button class="btn active" id="tsLoop" title="Loop playback" aria-pressed="true">∞</button>' +
+'<span style="flex:1"></span>' +
+'<button class="btn" id="tsImport">Import preset</button>' +
+'<button class="btn" id="tsExport">Export preset</button>' +
+'<button class="btn" id="tsReset">Reset</button>' +
+'<button class="btn btn-grad" id="tsSave">Save to project</button>' +
+'</div>';
+const $ = function (id) { return document.getElementById(id); };
+const rows = [['preMs', 'Pre offset (ms)', 'audio before slice', 0], ['postMs', 'Post offset (ms)', 'audio after slice', 0], ['antiClickMs', 'Anti-click fade (ms)', '', 0.1], ['loopOverlapMs', 'Loop next-pass offset (ms)', '', 0.1], ['fadeOutMs', 'Outgoing fade-out length (ms)', '', 0.1]];
+const rowsEl = $('tsRows');
+rows.forEach(function (r) {
+const div = document.createElement('div');
+div.className = 'field';
+div.innerHTML = '<label>' + r[1] + (r[2] ? ' <span style="text-transform:none;color:var(--hl-muted)">' + r[2] + '</span>' : '') + '</label>' +
+'<div class="tsInputRow"><input type="number" id="ts_' + r[0] + '" value="' + tsW[r[0]] + '" min="' + r[3] + '" step="0.1">' +
+'<button class="btn rst" data-rst="' + r[0] + '" title="Reset to ' + AUDIO_DEFAULTS[r[0]] + '">⟲ Rst</button></div>';
+rowsEl.appendChild(div);
+});
+function syncInputs() {
+rows.forEach(function (r) { var el = $('ts_' + r[0]); if (el) el.value = tsW[r[0]]; });
+var ob = $('tsOrigBpm'); if (ob) ob.value = tsOrigBpm;
+}
+function drawWave() {
+const cv = $('tsWave'); if (!cv) return;
+const g = cv.getContext('2d');
+g.fillStyle = '#0a0d13'; g.fillRect(0, 0, cv.width, cv.height);
+if (!tsBuffer) { g.fillStyle = '#8b93a7'; g.font = '11px monospace'; g.fillText('no audio', 8, 18); return; }
+const d = tsBuffer.getChannelData(0), W = cv.width, H = cv.height, mid = H / 2;
+g.strokeStyle = '#2f3546'; g.beginPath(); g.moveTo(0, mid); g.lineTo(W, mid); g.stroke();
+g.fillStyle = '#4de3e3';
+const step = Math.max(1, Math.floor(d.length / W));
+for (let x = 0; x < W; x++) {
+let mn = 1e9, mx = -1e9;
+const b = x * step, e = Math.min(d.length, b + step);
+for (let i = b; i < e; i += 7) { const v = d[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+if (mn > mx) continue;
+const y1 = mid - mx * mid * 0.92, y2 = mid - mn * mid * 0.92;
+g.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+}
+}
+let recomputeTimer = null, recomputeAgain = false;
+async function recompute() {
+if (tsRecomputing) { recomputeAgain = true; return; }
+tsRecomputing = true;
+try {
+const st = $('tsStatus'); if (st) st.textContent = 'Rendering splice preview…';
+const chunks = await buildAudioSlices(buildRenderPlan(), 24, function (t, frac) { if (st && t != null) st.textContent = t; }, tsW);
+if (!chunks) { tsBuffer = null; if (st) st.textContent = 'No audio in the playlist.'; drawWave(); return; }
+const wav = await mixAudioMaster(chunks, 24, tsW);
+if (!wav) { tsBuffer = null; drawWave(); return; }
+const dec = new OfflineAudioContext(2, 1, 44100);
+tsBuffer = await dec.decodeAudioData(wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
+drawWave();
+if (st) st.textContent = 'Ready: ' + tsBuffer.duration.toFixed(2) + ' s splice (pre ' + tsW.preMs + ' · post ' + tsW.postMs + ' · ac ' + tsW.antiClickMs + ' · loop ' + tsW.loopOverlapMs + ' · fo ' + tsW.fadeOutMs + ')';
+if (tsPlaying) startPlayback(tsPlayOffset);
+} catch (e) {
+const st = $('tsStatus'); if (st) st.textContent = 'Error: ' + (e && e.message ? e.message : e);
+} finally {
+tsRecomputing = false;
+if (recomputeAgain) { recomputeAgain = false; scheduleRecompute(50); }
+}
+}
+function scheduleRecompute(delay) {
+if (recomputeTimer) clearTimeout(recomputeTimer);
+recomputeTimer = setTimeout(function () { recomputeTimer = null; recompute(); }, delay || 250);
+}
+function stopPlayback() {
+tsPlaying = false;
+if (tsSrcNode) { try { tsSrcNode.stop(); } catch (e){} try { tsSrcNode.disconnect(); } catch (e){} tsSrcNode = null; }
+}
+function currentTsOffset() {
+if (!tsCtx) return 0;
+let off = tsPlaying ? tsCtx.currentTime - tsPlayStartCtx : tsPlayOffset;
+if (tsLoop && tsBuffer && tsBuffer.duration > 0) off = off % tsBuffer.duration;
+return Math.max(0, off || 0);
+}
+function syncLoopButton() {
+const b = $('tsLoop');
+if (!b) return;
+b.classList.toggle('active', tsLoop);
+b.setAttribute('aria-pressed', tsLoop ? 'true' : 'false');
+}
+function startPlayback(offset) {
+if (!tsBuffer) return;
+stopPlayback();
+if (!tsCtx) tsCtx = new (window.AudioContext || window.webkitAudioContext)();
+try { tsCtx.resume(); } catch (e) {}
+const src = tsCtx.createBufferSource();
+src.buffer = tsBuffer;
+src.connect(tsCtx.destination);
+src.loop = tsLoop;
+if (tsLoop) { src.loopStart = 0; src.loopEnd = tsBuffer.duration; }
+const dur = Math.max(0.0001, tsBuffer.duration);
+tsPlayOffset = Math.min(Math.max(0, offset || 0), dur - 0.0001);
+tsPlayStartCtx = tsCtx.currentTime - tsPlayOffset;
+src.start(0, tsPlayOffset);
+src.onended = tsLoop ? null : function () { if (tsPlaying && tsSrcNode === src) { tsPlaying = false; tsSrcNode = null; } };
+tsSrcNode = src; tsPlaying = true;
+}
+rows.forEach(function (r) {
+var el = $('ts_' + r[0]);
+if (!el) return;
+el.addEventListener('input', function (e) {
+var v = parseFloat(e.target.value);
+if (!isFinite(v) || v < r[3]) return;
+tsW[r[0]] = v;
+if (tsPlaying) tsPlayOffset = currentTsOffset();
+scheduleRecompute();
+});
+});
+rows.forEach(function (r) { wireNumericStepInput($('ts_' + r[0])); });
+wireNumericStepInput($('tsOrigBpm'));
+rowsEl.addEventListener('click', function (e) {
+var k = e.target && e.target.getAttribute && e.target.getAttribute('data-rst');
+if (!k) return;
+tsW[k] = AUDIO_DEFAULTS[k];
+syncInputs();
+if (tsPlaying) tsPlayOffset = currentTsOffset();
+scheduleRecompute();
+});
+$('tsOrigBpm').addEventListener('input', function (e) { tsOrigBpm = clamp(parseFloat(e.target.value) || 120, 20, 400); });
+$('tsPlay').addEventListener('click', function () { startPlayback(tsPlaying ? currentTsOffset() : 0); });
+$('tsStop').addEventListener('click', function () { stopPlayback(); });
+$('tsLoop').addEventListener('click', function () {
+tsLoop = !tsLoop;
+syncLoopButton();
+if (tsPlaying) startPlayback(currentTsOffset());
+});
+$('tsReset').addEventListener('click', function () { Object.assign(tsW, AUDIO_DEFAULTS); tsOrigBpm = 120; syncInputs(); if (tsPlaying) tsPlayOffset = currentTsOffset(); scheduleRecompute(); });
+$('tsSave').addEventListener('click', function () {
+S.project.audio = Object.assign({}, tsW);
+var map = { preMs: 'psAudioPre', postMs: 'psAudioPost', antiClickMs: 'psAudioAc', loopOverlapMs: 'psAudioLo', fadeOutMs: 'psAudioFo' };
+Object.keys(map).forEach(function (k) { var el = document.getElementById(map[k]); if (el) el.value = tsW[k]; });
+scheduleLSSave();
+toast('Project audio splice updated');
+});
+$('tsExport').addEventListener('click', function () {
+downloadBlob(new Blob([JSON.stringify({ app: 'timestretcher', type: 'preset', version: 1, savedAt: new Date().toISOString(), settings: { originalBPM: tsOrigBpm, tempoBPM: S.project.bpm || 120, antiClickMs: tsW.antiClickMs, loopOverlapMs: tsW.loopOverlapMs, fadeOutOverlapMs: tsW.fadeOutMs, preOffsetMs: tsW.preMs, postOffsetMs: tsW.postMs } }, null, 2)], { type: 'application/json' }), projectBaseFileName() + '.tspreset.json');
+});
+const imp = document.createElement('input');
+imp.type = 'file'; imp.accept = '.json,application/json'; imp.style.display = 'none';
+panel.appendChild(imp);
+$('tsImport').addEventListener('click', function () { imp.click(); });
+imp.addEventListener('change', function () {
+const f = imp.files && imp.files[0];
+if (!f) return;
+const rd = new FileReader();
+rd.onload = function () {
+try {
+const j = JSON.parse(rd.result);
+const set = j.settings || j;
+function pick() { for (var i = 0; i < arguments.length; i++) { var k = arguments[i]; if (set[k] != null && isFinite(parseFloat(set[k]))) return parseFloat(set[k]); } }
+const map = { preMs: ['preOffsetMs', 'preMs'], postMs: ['postOffsetMs', 'postMs'], antiClickMs: ['antiClickMs'], loopOverlapMs: ['loopOverlapMs'], fadeOutMs: ['fadeOutOverlapMs', 'fadeOutMs'] };
+Object.keys(map).forEach(function (k) { var v = pick.apply(null, map[k]); if (v != null) tsW[k] = v; });
+if (set.originalBPM != null) tsOrigBpm = clamp(parseFloat(set.originalBPM) || 120, 20, 400);
+syncInputs();
+if (tsPlaying) tsPlayOffset = currentTsOffset();
+scheduleRecompute();
+toast('Preset imported');
+} catch (e) { toast('Preset import failed: ' + (e && e.message ? e.message : e)); }
+};
+rd.readAsText(f);
+imp.value = '';
+});
+function cleanupTs() {
+stopPlayback();
+if (recomputeTimer) clearTimeout(recomputeTimer);
+recomputeAgain = false;
+if (tsCtx) { try { tsCtx.close(); } catch (e){} tsCtx = null; }
+}
+function hideTs() {
+cleanupTs();
+panel.innerHTML = '';
+panel._tsBuilt = false;
+panel._tsHide = null;
+panel.style.display = 'none';
+toggleBtn.textContent = 'Show ism-audio-timestretcher…';
+if (tsCloseHook === modalCloseHook) tsCloseHook = null;
+}
+panel._tsHide = hideTs;
+const modalCloseHook = function () { cleanupTs(); };
+tsCloseHook = modalCloseHook;
+syncLoopButton();
+recompute();
 }
 /* ================================================================
 RENDER ENGINE: APNG / GIF / MP4 / HLSISM / HTML
@@ -2607,6 +2913,7 @@ const n = Math.max(1, Math.round(len * FPS));
 frameCounts.push(n);
 totalFrames += n * plan[i].repeats;
 }
+rdFramesExpected = totalFrames;
 if (opts && opts.beforeStart) {
 const go = await opts.beforeStart(totalFrames);
 if (!go) return 0;
@@ -2902,16 +3209,102 @@ return out;
 /* ================================================================
 Render modal + output formats
 ================================================================ */
+/* ---------- render elapsed / remaining time ---------- */
+let rdT0 = 0, rdFrac = null, rdFramesExpected = 0, rdFmt = '';
+const RD_STATS_KEY = 'ism-hls-render-stats-v1';
+function fmtDur(ms) {
+  ms = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(ms / 3600), m = Math.floor((ms % 3600) / 60), s = ms % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+}
+/* Historical render statistics: {t, fmt, frames, ms, scale} per finished
+   render — ETA for the next render of the same format is predicted from the
+   median ms-per-frame of past renders (scale-corrected), so the estimate is
+   stable from the first second instead of jumping between stages. */
+function rdLoadStats() {
+  try { return JSON.parse(localStorage.getItem(RD_STATS_KEY) || '[]') || []; } catch (e) { return []; }
+}
+function rdSaveStat(rec) {
+  try {
+    const a = rdLoadStats();
+    a.push(rec);
+    while (a.length > 80) a.shift();
+    localStorage.setItem(RD_STATS_KEY, JSON.stringify(a));
+  } catch (e) {}
+}
+/* Predicted TOTAL render time (ms) for this render, or null with no stats.
+   Frame counts differ → prediction scales linearly; render scale differs →
+   corrected by the pixel ratio squared (capture cost ∝ pixels). */
+function rdPredictTotal(fmt, frames, scale) {
+  const a = rdLoadStats().filter(function (r) { return r.fmt === fmt && r.frames > 0 && r.ms > 3000; });
+  if (!a.length || !frames) return null;
+  const ratios = a.map(function (r) {
+    return (r.ms / r.frames) * Math.pow((scale || 100) / (r.scale || 100), 2);
+  }).sort(function (x, y) { return x - y; });
+  const k = ratios[Math.floor(ratios.length / 2)];
+  return k * frames;
+}
+/* Status line with live elapsed / remaining estimates. frac is the progress
+   of the current render stage (0..1): omit it to keep the previous fraction,
+   pass null to mark the stage indeterminate (elapsed only). Remaining time
+   prefers the statistics-based prediction for the whole render; until then
+   it extrapolates the current stage: elapsed * (1 - frac) / frac. */
+function rdSetStatus(text, frac) {
+  if (frac !== undefined) rdFrac = frac;
+  let line = text;
+  if (rdT0) {
+    const el = Date.now() - rdT0;
+    line += '  ·  elapsed ' + fmtDur(el);
+    let rem = null;
+    const pred = rdPredictTotal(rdFmt, rdFramesExpected, parseInt(E.rdScale && E.rdScale.value, 10) || 100);
+    if (pred != null) rem = Math.max(0, pred - el);
+    else if (rdFrac != null && rdFrac > 0.003 && rdFrac < 1) rem = el * (1 - rdFrac) / rdFrac;
+    if (rem != null) line += '  ·  remaining ~' + fmtDur(rem);
+  }
+  if (rdFrac != null) E.rdProg.style.width = Math.round(Math.min(1, rdFrac) * 100) + '%';
+  E.rdStatus.textContent = line;
+}
+/* Build the audio descriptor for a rendered player: every slice embedded as
+   a base64 data URI so the package stays self-contained on file:// too.
+   Long renders make this JSON hundreds of MB, so downstream it is emitted in
+   parts (see buildPlayerJsonParts) — no single string ever approaches the
+   browser's max string length. */
+function audioMetaFor(audioChunks, aset) {
+  if (!audioChunks) return null;
+  return {
+    mode: 'data',
+    chunks: audioChunks.map(function (c) { return c ? 'data:audio/wav;base64,' + u8ToBase64(c) : null; }),
+    preMs: aset.preMs, postMs: aset.postMs, acMs: aset.antiClickMs, loopMs: aset.loopOverlapMs, foMs: aset.fadeOutMs
+  };
+}
+/* UTF-8-encode an array of string parts into ONE Uint8Array without ever
+   joining the parts into a single string. */
+function encodeParts(parts) {
+  const enc = new TextEncoder();
+  const arrs = parts.map(function (p) { return enc.encode(p); });
+  let len = 0;
+  arrs.forEach(function (a) { len += a.length; });
+  const out = new Uint8Array(len);
+  let o = 0;
+  for (let i = 0; i < arrs.length; i++) { out.set(arrs[i], o); o += arrs[i].length; }
+  return out;
+}
 function openRenderDialog(presetFormat) {
   if (!S.playlist.length) { toast('Playlist is empty'); return; }
+  rdT0 = 0; rdFrac = null;
   E.renderModal.classList.add('open');
   E.rdProgWrap.style.display = 'none';
   E.rdProg.style.width = '0%';
   E.rdStatus.textContent = '';
   if (E.rdQuality) {
-    E.rdQuality.value = String(clamp(S.renderQ != null ? S.renderQ : 50, 0, 100));
+    E.rdQuality.value = String(clamp(S.renderQ != null ? S.renderQ : 100, 0, 100));
     E.rdQVal.textContent = E.rdQuality.value + '%' + (E.rdQuality.value === '100' ? ' (best, as before)' : '');
   }
+  if (E.rdScale) {
+    E.rdScale.value = String(clamp(S.renderScale != null ? S.renderScale : 100, 10, 100));
+    if (E.rdScaleVal) E.rdScaleVal.textContent = E.rdScale.value + '%';
+  }
+  if (E.rdOptHlsismp) { E.rdOptHlsismp.disabled = !String(S.ffmpegApi || '').trim(); if (!E.rdOptHlsismp.disabled) E.rdOptHlsismp.selected = true; }
   if (presetFormat && E.rdFormat) E.rdFormat.value = presetFormat;
 }
 function closeRenderDialog() {
@@ -2927,17 +3320,16 @@ async function renderAPNG(W, H, Q) {
     const imgData = ctx.getImageData(0, 0, EW, EH);
     await enc.addFrame(imgData.data);
     E.rdProg.style.width = Math.round((idx + 1) / tf * 100) + '%';
-    E.rdStatus.textContent = 'Encoding ' + name + ' — ' + (idx + 1) + '/' + tf;
+    rdSetStatus('Encoding ' + name + ' — ' + (idx + 1) + '/' + tf, (idx + 1) / tf);
   }, function(cur, tf, name) {
-    E.rdProg.style.width = Math.round(cur / tf * 100) + '%';
-    E.rdStatus.textContent = 'Capturing ' + name + ' — ' + cur + '/' + tf + ' · ' + tf + ' frames / 24 fps = ' + Math.round(tf / 24) + ' s total';
+    rdSetStatus('Capturing ' + name + ' — ' + cur + '/' + tf + ' · ' + tf + ' frames / 24 fps = ' + Math.round(tf / 24) + ' s total', cur / tf);
   });
   if (!total || !enc.frames.length) { toast('Nothing to render'); return; }
   const bytes = await enc.finish(24);
   const blob = new Blob([bytes], { type: 'image/apng' });
   const name = (S.project.title || 'render').replace(/[^\w\-]+/g, '_') + '.apng';
   await saveOrDownload(name, blob, false);
-  E.rdStatus.textContent = 'Done: ' + name + ' (' + (blob.size / 1048576).toFixed(2) + ' MB)';
+  rdSetStatus('Done: ' + name + ' (' + (blob.size / 1048576).toFixed(2) + ' MB)', 1);
   toast('APNG rendered: ' + name);
 }
 async function renderGIF(W, H, Q) {
@@ -2948,15 +3340,14 @@ async function renderGIF(W, H, Q) {
     const ctx = cv.getContext('2d');
     const imgData = ctx.getImageData(0, 0, EW, EH);
     enc.addFrame(imgData.data);
-    E.rdProg.style.width = Math.round((idx + 1) / tf * 100) + '%';
-    E.rdStatus.textContent = 'Encoding ' + name + ' — ' + (idx + 1) + '/' + tf;
+    rdSetStatus('Encoding ' + name + ' — ' + (idx + 1) + '/' + tf, (idx + 1) / tf);
   });
   if (!total || !enc.frames.length) { toast('Nothing to render'); return; }
   const bytes = enc.finish();
   const blob = new Blob([bytes], { type: 'image/gif' });
   const name = (S.project.title || 'render').replace(/[^\w\-]+/g, '_') + '.gif';
   await saveOrDownload(name, blob, false);
-  E.rdStatus.textContent = 'Done: ' + name + ' (' + (blob.size / 1048576).toFixed(2) + ' MB)';
+  rdSetStatus('Done: ' + name + ' (' + (blob.size / 1048576).toFixed(2) + ' MB)', 1);
   toast('GIF rendered: ' + name);
 }
 async function renderMP4(W, H, Q) {
@@ -3002,7 +3393,7 @@ async function renderMP4(W, H, Q) {
           drawFrame(ctx, img, W, H, it);
           elapsed += 1 / 24;
           E.rdProg.style.width = Math.round(Math.min(100, elapsed / totalDur * 100)) + '%';
-          E.rdStatus.textContent = 'Recording ' + it.name + ' — ' + elapsed.toFixed(1) + ' / ' + totalDur.toFixed(1) + 's';
+          rdSetStatus('Recording ' + it.name + ' — ' + elapsed.toFixed(1) + ' / ' + totalDur.toFixed(1) + 's', null);
           await new Promise(function(r) { requestAnimationFrame(r); });
         }
       } else {
@@ -3027,7 +3418,7 @@ async function renderMP4(W, H, Q) {
           drawFrame(ctx, tmpV, W, H, it);
           elapsed += 1 / 24;
           E.rdProg.style.width = Math.round(Math.min(100, elapsed / totalDur * 100)) + '%';
-          E.rdStatus.textContent = 'Recording ' + it.name + ' — ' + elapsed.toFixed(1) + ' / ' + totalDur.toFixed(1) + 's';
+          rdSetStatus('Recording ' + it.name + ' — ' + elapsed.toFixed(1) + ' / ' + totalDur.toFixed(1) + 's', null);
           await new Promise(function(r) { requestAnimationFrame(r); });
         }
         tmpV.pause();
@@ -3042,7 +3433,7 @@ async function renderMP4(W, H, Q) {
   const ext = mime.includes('mp4') ? 'mp4' : 'webm';
   const name = (S.project.title || 'render').replace(/[^\w\-]+/g, '_') + '.' + ext;
   await saveOrDownload(name, blob, false);
-  E.rdStatus.textContent = 'Done: ' + name + ' (' + (blob.size / 1048576).toFixed(2) + ' MB)';
+  rdSetStatus('Done: ' + name + ' (' + (blob.size / 1048576).toFixed(2) + ' MB)', 1);
   toast('Video rendered: ' + name);
 }
 /* ---------- audio slicing: per-frame WAV pieces (Ableton "Beats"-style) ---------- */
@@ -3106,22 +3497,31 @@ async function captureClipAudioRealtime(it, onStatus) {
     v.onerror = function () { if (!done) { done = true; clearTimeout(to); resolve(null); } };
   });
 }
-async function buildAudioSlices(plan, FPS, onStatus) {
+async function buildAudioSlices(plan, FPS, onStatus, asetOverride) {
   const decoded = [];
   let any = false;
+  /* upfront frame count so the render dialog can show real % + ETA */
+  let totalFrames = 0;
+  for (let i = 0; i < plan.length; i++) {
+    const it0 = plan[i].item; let d0 = it0.duration || 0;
+    const ts0 = clamp(it0.trimStart || 0, 0, d0);
+    const te0 = (it0.trimEnd != null && it0.trimEnd > 0) ? clamp(it0.trimEnd, ts0, d0) : d0;
+    totalFrames += Math.max(1, Math.round(Math.max(0.01, te0 - ts0) * FPS)) * plan[i].repeats;
+  }
   for (let i = 0; i < plan.length; i++) {
     const it = plan[i].item;
-    if (it.type === 'image') { decoded.push(null); continue; }
+    if (it.type === 'image') { decoded.push(null); if (onStatus) onStatus(null, i / plan.length * 0.3); continue; }
     let buf = null;
     try {
       const ab = await (await fetch(it.url)).arrayBuffer();
       const actx = new OfflineAudioContext(2, 1, 44100);
       buf = await actx.decodeAudioData(ab);
     } catch (e) { buf = null; }
-    if (!buf && onStatus) onStatus('Direct audio decode failed for ' + it.name + ' — falling back to real-time capture…');
+    if (!buf && onStatus) onStatus('Direct audio decode failed for ' + it.name + ' — falling back to real-time capture…', i / plan.length * 0.3);
     if (!buf) buf = await captureClipAudioRealtime(it, onStatus);
     if (buf) any = true;
     decoded.push(buf);
+    if (onStatus) onStatus(null, (i + 1) / plan.length * 0.3);
   }
   if (!any) return null;
   const chunks = [];
@@ -3137,7 +3537,7 @@ async function buildAudioSlices(plan, FPS, onStatus) {
       if (buf) {
         const sr = buf.sampleRate, nCh = Math.min(2, buf.numberOfChannels);
         const L = Math.max(1, Math.round(sr / FPS));
-        const aset = audioSplice();
+        const aset = asetOverride || audioSplice();
         const pre = Math.round(aset.preMs / 1000 * sr);
         const post = Math.round(aset.postMs / 1000 * sr);
         for (let f = 0; f < n; f++) {
@@ -3151,6 +3551,7 @@ async function buildAudioSlices(plan, FPS, onStatus) {
             chans.push(slice);
           }
           chunks[frameNo + f] = encodeWavPCM(chans, sr);
+          if (onStatus && ((frameNo + f) & 127) === 0) onStatus(null, 0.3 + 0.7 * (frameNo + f + 1) / totalFrames);
         }
       }
       frameNo += n;
@@ -3158,59 +3559,286 @@ async function buildAudioSlices(plan, FPS, onStatus) {
   }
   return chunks;
 }
+/* Sum the per-frame splice slices offline exactly like the player does
+   (one BufferSource per extended region at frameTime - pre, linear
+   anti-click fades, regions summing on a 0.9 bus) into ONE master WAV —
+   the input for the ffmpeg per-second MP4 segment encoder. */
+async function mixAudioMaster(audioChunks, FPS, aset) {
+  if (!audioChunks) return null;
+  const sr = 44100;
+  const totalSec = audioChunks.length / FPS;
+  const len = Math.ceil((totalSec + 1.0) * sr);
+  const ctx = new OfflineAudioContext(2, len, sr);
+  const bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(ctx.destination);
+  const dec = new OfflineAudioContext(2, 1, sr);
+  let any = false;
+  const preS = (aset.preMs || 0) / 1000, acS = (aset.antiClickMs || 1.5) / 1000;
+  for (let f = 0; f < audioChunks.length; f++) {
+    const u8 = audioChunks[f]; if (!u8) continue;
+    const ab = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+    let buf = null;
+    try { buf = await dec.decodeAudioData(ab); } catch (e) { continue; }
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const g = ctx.createGain();
+    const d = buf.duration;
+    const fi = Math.max(0.0001, Math.min(acS, d * 0.45));
+    const t0 = Math.max(0, f / FPS - preS);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(1, t0 + fi);
+    g.gain.setValueAtTime(1, t0 + Math.max(fi + 0.0001, d - fi));
+    g.gain.linearRampToValueAtTime(0, t0 + d);
+    src.connect(g); g.connect(bus);
+    src.start(t0); src.stop(t0 + d + 0.01);
+    any = true;
+  }
+  if (!any) return null;
+  const rendered = await ctx.startRendering();
+  return encodeWavPCM([rendered.getChannelData(0), rendered.getChannelData(1)], sr);
+}
 async function renderHLSISM(W, H, Q) {
   const jpegQ = Math.max(0.05, 0.85 * ((Q == null) ? 100 : Q) / 100);
+  const scale = Math.max(10, Math.min(100, parseInt(E.rdScale && E.rdScale.value, 10) || 100)) / 100;
+  const EW = Math.max(16, Math.round(W * scale)), EH = Math.max(16, Math.round(H * scale));
   const frames = [];
-  const total = await captureFramesForPlan(W, H, async function(cv, idx, tf, name) {
+  const total = await captureFramesForPlan(EW, EH, async function(cv, idx, tf, name) {
     const blob = await new Promise(function(r) { cv.toBlob(r, 'image/jpeg', jpegQ); });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const fname = 'src/frame_' + String(idx + 1).padStart(4, '0') + '.jpg';
     frames.push({ name: fname, data: bytes });
-    E.rdProg.style.width = Math.round((idx + 1) / tf * 100) + '%';
-    E.rdStatus.textContent = 'Capturing ' + name + ' — ' + (idx + 1) + '/' + tf + ' · ' + tf + ' frames / 24 fps = ' + Math.round(tf / 24) + ' s total';
+    rdSetStatus('Capturing ' + name + ' — ' + (idx + 1) + '/' + tf + ' at ' + EW + 'x' + EH + ' · ' + tf + ' frames / 24 fps = ' + Math.round(tf / 24) + ' s total', (idx + 1) / tf);
   });
   if (!total || !frames.length) { toast('Nothing to render'); return; }
   const frameUrls = frames.map(function(f) { return f.name; });
-  E.rdStatus.textContent = 'Encoding audio slices (1/24 s pieces)…';
-  const audioChunks = await buildAudioSlices(buildRenderPlan(), 24, function (t) { E.rdStatus.textContent = t; });
+  const audioChunks = await buildAudioSlices(buildRenderPlan(), 24, function (t, f2) { rdSetStatus(t == null ? 'Encoding audio slices (1/24 s pieces)…' : t, f2); });
   let audioFiles = [];
   if (audioChunks) {
     for (let i = 0; i < audioChunks.length; i++) {
       if (audioChunks[i]) audioFiles.push({ name: 'audio/frame_' + String(i + 1).padStart(4, '0') + '.wav', data: audioChunks[i] });
     }
   }
-  const playerHtml = buildHLSISMPlayer(frameUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), showMetro: !!S.showMetro, audio: audioChunks ? (function (aset) { return { mode: 'files', prefix: 'audio/frame_', pad: 4, ext: '.wav', preMs: aset.preMs, postMs: aset.postMs, acMs: aset.antiClickMs, loopMs: aset.loopOverlapMs, foMs: aset.fadeOutMs }; })(audioSplice()) : null });
+  /* Embed the splice slices in index.html too, so the package still plays
+     from file:// where fetch(audio/frame_*.wav) is blocked. The external
+     audio/*.wav files stay in the ZIP for compatibility/reuse. */
+  const playerHtml = buildHLSISMPlayer(frameUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), debug: S.debugCtl ? debugSnapshot() : null, audio: audioMetaFor(audioChunks, audioSplice()) });
   const enc = new TextEncoder();
   const files = [
-    { name: 'index.html', data: enc.encode(playerHtml) },
+    { name: 'index.html', data: encodeParts(playerHtml) },
     { name: 'project.json', data: enc.encode(JSON.stringify(buildProjectJSON(), null, 2)) }
   ].concat(frames).concat(audioFiles);
   const zipBytes = makeZip(files);
   const blob = new Blob([zipBytes], { type: 'application/zip' });
   const name = (S.project.title || 'render').replace(/[^\w\-]+/g, '_') + '.hlsism';
   await saveOrDownload(name, blob, false);
-  E.rdStatus.textContent = 'Done: ' + name + ' (' + (blob.size / 1048576).toFixed(2) + ' MB, ' + frames.length + ' frames' + (audioFiles.length ? ', ' + audioFiles.length + ' audio slices' : '') + ')';
+  rdSetStatus('Done: ' + name + ' (' + (blob.size / 1048576).toFixed(2) + ' MB, ' + frames.length + ' frames' + (audioFiles.length ? ', ' + audioFiles.length + ' audio slices' : '') + ')', 1);
   toast('HLSISM package rendered: ' + name);
+}
+/* HLSISM MP4 package: video is seg/seg_NNNN.mp4 — one video-only H.264
+   segment per 24 frames. Audio remains audio/frame_NNNN.mp4 — one AAC 48 kHz
+   timestretcher slice per frame, decoded with the same Web Audio path as
+   .hlsism. The editor captures JPEG frames + WAV slices (intermediate), the
+   FFmpeg API converts JPEG groups to video segments and WAVs to audio MP4s;
+   tools/make-mp4s.sh does the same with a local ffmpeg when the API is
+   unreachable. */
+async function renderHLSISMP(W, H, Q) {
+    const jpegQ = Math.max(0.05, 0.85 * ((Q == null) ? 100 : Q) / 100);
+    const scale = Math.max(10, Math.min(100, parseInt(E.rdScale && E.rdScale.value, 10) || 100)) / 100;
+    const EW = Math.max(16, Math.round(W * scale)), EH = Math.max(16, Math.round(H * scale));
+    const frames = [];
+    const total = await captureFramesForPlan(EW, EH, async function(cv, idx, tf, name) {
+        const blob = await new Promise(function(r) { cv.toBlob(r, 'image/jpeg', jpegQ); });
+        frames.push({ name: 'src/frame_' + String(idx + 1).padStart(4, '0') + '.jpg', data: new Uint8Array(await blob.arrayBuffer()) });
+        rdSetStatus('Capturing ' + name + ' — ' + (idx + 1) + '/' + tf + ' at ' + EW + 'x' + EH + ' · ' + tf + ' frames / 24 fps = ' + Math.round(tf / 24) + ' s total', (idx + 1) / tf);
+    });
+    if (!total || !frames.length) { toast('Nothing to render'); return; }
+    
+    const segCount = Math.ceil(frames.length / 24);
+    const frameUrls = [];
+    for (let s = 0; s < segCount; s++) frameUrls.push('seg/seg_' + String(s + 1).padStart(4, '0') + '.mp4');
+    
+    const audioChunks = await buildAudioSlices(buildRenderPlan(), 24, function (t, f2) { rdSetStatus(t == null ? 'Encoding audio slices (1/24 s pieces)…' : t, f2); });
+    
+    /* Embed audio as base64 data URIs from the start: guarantees offline
+       file:// compatibility even if the FFmpeg API fails or is not used.
+       The player HTML is emitted in parts, so even hundreds of MB of audio
+       never hit the browser's max string length. */
+    const playerHtml = buildHLSISMPlayer(frameUrls, { 
+        fps: 24, 
+        title: S.project.title, 
+        generated: new Date().toISOString(), 
+        debug: S.debugCtl ? debugSnapshot() : null, 
+        codec: 'hlsismp', 
+        scale: Math.round(scale * 100), 
+        width: EW, 
+        height: EH, 
+        frameCount: frames.length, 
+        audio: audioMetaFor(audioChunks, audioSplice()) 
+    });
+    
+    const enc = new TextEncoder();
+    const proj = buildProjectJSON();
+    proj.codec = 'hlsismp';
+    proj.scale = Math.round(scale * 100);
+    proj.quality = Math.round(jpegQ * 100);
+    proj.frames = frames.length;
+    
+    const buildSh = "#!/bin/sh\n" +
+        "# HLSISMP converter — needs ffmpeg. Run INSIDE the extracted package:\n" +
+        "#   sh tools/make-mp4s.sh\n" +
+        "set -e\n" +
+        "mkdir -p seg\n" +
+        "TOTAL=$(ls src/frame_*.jpg | wc -l)\n" +
+        "START=1\n" +
+        "NO=1\n" +
+        "while [ \"$START\" -le \"$TOTAL\" ]; do\n" +
+        "  END=$((START+23)); [ $END -gt $TOTAL ] && END=$TOTAL\n" +
+        "  LEN=$((END-START+1)); SEG=$(printf \"%04d\" $NO)\n" +
+        "  ffmpeg -hide_banner -loglevel error -y -framerate 24 -start_number $START -i src/frame_%04d.jpg -frames:v $LEN -c:v libx264 -preset medium -crf 21 -vf format=yuv420p -profile:v main -g 24 -keyint_min 24 -sc_threshold 0 -an -movflags +faststart seg/seg_$SEG.mp4\n" +
+        "  START=$((END+1)); NO=$((NO+1))\n" +
+        "done\n" +
+        "for f in audio/frame_*.wav; do\n" +
+        "  [ -e \"$f\" ] || continue\n" +
+        "  o=\"${f%.wav}.mp4\"\n" +
+        "  [ -f \"$o\" ] && continue\n" +
+        "  ffmpeg -hide_banner -loglevel error -y -i \"$f\" -c:a aac -b:a 160k -ar 48000 -ac 2 -movflags +faststart \"$o\"\n" +
+        "done\n" +
+        "rm -f src/frame_*.jpg audio/frame_*.wav\n" +
+        "rmdir src 2>/dev/null || true\n" +
+        "echo \"done: $(ls seg/*.mp4 | wc -l) video segments + $(ls audio/*.mp4 | wc -l) audio mp4s\"";
+        
+    let audioFiles = [];
+    if (audioChunks) {
+        for (let i = 0; i < audioChunks.length; i++) {
+            if (audioChunks[i]) audioFiles.push({ name: 'audio/frame_' + String(i + 1).padStart(4, '0') + '.wav', data: audioChunks[i] });
+        }
+    }
+
+    const zipFiles = [
+        { name: 'index.html', data: encodeParts(playerHtml) },
+        { name: 'project.json', data: enc.encode(JSON.stringify(proj, null, 2)) },
+        { name: 'tools/make-mp4s.sh', data: enc.encode(buildSh) }
+    ].concat(frames).concat(audioFiles);
+    
+    const zipBytes = makeZip(zipFiles);
+    let outBlob = new Blob([zipBytes], { type: 'application/zip' });
+    const api = String(S.ffmpegApi || '').trim();
+    let viaApi = false;
+    
+    if (api) {
+        try {
+            rdSetStatus('Sending to FFmpeg API (' + api + ')…', null);
+            const resp = await fetch('http://' + api.replace(/^https?:\/\//, '') + '/hlsismp', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: outBlob });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            outBlob = await resp.blob();
+            viaApi = true;
+
+            // --- UPGRADE: Replace embedded WAV with embedded MP4 for optimal size/compat ---
+            try {
+                rdSetStatus('Upgrading embedded audio to MP4 format…', null);
+                const ab = await outBlob.arrayBuffer();
+                const zipFilesOut = await readZip(ab);
+                const audioChunksMp4 = [];
+                
+                for (let i = 0; ; i++) {
+                    const name = 'audio/frame_' + String(i + 1).padStart(4, '0') + '.mp4';
+                    if (zipFilesOut[name]) {
+                        // Use video/mp4 to ensure Chromium's Web Audio API decodes it correctly
+                        audioChunksMp4.push('data:video/mp4;base64,' + u8ToBase64(zipFilesOut[name]));
+                    } else {
+                        break;
+                    }
+                }
+                
+                if (audioChunksMp4.length > 0 && zipFilesOut['index.html']) {
+                    const htmlBytes = zipFilesOut['index.html'];
+                    if (htmlBytes.length > 128 * 1024 * 1024) {
+                        /* Huge render: the embedded WAV audio already plays
+                           everywhere; re-parsing a 350 MB document would
+                           just risk another max-string failure. Keep WAV. */
+                        console.log('Embedded audio large (' + Math.round(htmlBytes.length / 1048576) + ' MB) — keeping embedded WAV, skipping MP4 upgrade.');
+                    } else {
+                    const htmlText = new TextDecoder().decode(htmlBytes);
+                    const startMarker = '<!--PBDATA-->';
+                    const endMarker = '<!--/PBDATA-->';
+                    /* lastIndexOf: the boot-loader source inside the player
+                       also contains the marker literals — the real payload
+                       is the LAST occurrence pair. */
+                    const startIdx = htmlText.lastIndexOf(startMarker);
+                    const endIdx = htmlText.lastIndexOf(endMarker);
+                    
+                    if (startIdx >= 0 && endIdx > startIdx) {
+                        const jsonChunkStart = startIdx + startMarker.length;
+                        const jsonStr = htmlText.substring(jsonChunkStart, endIdx);
+                        
+                        const cleanJson = jsonStr.replace(/<script type="application\/json" data-chunk>/g, '')
+                                                 .replace(/<\/script><script>0<\/script>/g, '');
+                        const data = JSON.parse(cleanJson);
+                        
+                        if (data.audio) {
+                            data.audio = {
+                                mode: 'data',
+                                chunks: audioChunksMp4,
+                                preMs: data.audio.preMs,
+                                postMs: data.audio.postMs,
+                                acMs: data.audio.acMs,
+                                loopMs: data.audio.loopMs,
+                                foMs: data.audio.foMs
+                            };
+                            
+                            const newJson = JSON.stringify(data).replace(/</g, '\\u003c');
+                            const newHtmlText = htmlText.substring(0, jsonChunkStart) + chunkScripts(newJson) + htmlText.substring(endIdx);
+                            
+                            const newZipFiles = [];
+                            for (const name in zipFilesOut) {
+                                if (name === 'index.html') {
+                                    newZipFiles.push({ name: name, data: enc.encode(newHtmlText) });
+                                } else {
+                                    newZipFiles.push({ name: name, data: zipFilesOut[name] });
+                                }
+                            }
+                            const newZipBytes = makeZip(newZipFiles);
+                            outBlob = new Blob([newZipBytes], { type: 'application/zip' });
+                            console.log('Successfully upgraded to ' + audioChunksMp4.length + ' MP4 audio slices as data URIs.');
+                        }
+                    }
+                    }
+                }
+            } catch (embedErr) {
+                console.error('Failed to upgrade to MP4 audio, keeping embedded WAV fallback:', embedErr);
+                // The package still works perfectly because the initial ZIP already has WAV embedded!
+            }
+            // --- END UPGRADE ---
+            
+        } catch (e) {
+            toast('FFmpeg API failed (' + (e && e.message ? e.message : e) + ') — saving intermediate package. Audio is already embedded as WAV for offline playback. Run tools/make-mp4s.sh to generate MP4s.', 6000);
+        }
+    } else {
+        toast('FFmpeg API not configured. Saving intermediate package with embedded WAV audio for offline playback. Run tools/make-mp4s.sh to generate MP4s.', 4000);
+    }
+    
+    const name = (S.project.title || 'render').replace(/[^\w\-]+/g, '_') + '.hlsismp';
+    await saveOrDownload(name, outBlob, false);
+    rdSetStatus('Done: ' + name + ' (' + (outBlob.size / 1048576).toFixed(2) + ' MB' + (viaApi ? ', MP4 package via FFmpeg API' : ', intermediate with embedded audio — run tools/make-mp4s.sh to convert external files to MP4') + ')', 1);
+    toast('HLSISMP rendered: ' + name);
 }
 async function renderHTML(W, H, Q) {
   const jpegQ = Math.max(0.05, 0.85 * ((Q == null) ? 100 : Q) / 100);
+  const scale = Math.max(10, Math.min(100, parseInt(E.rdScale && E.rdScale.value, 10) || 100)) / 100;
+  const EW = Math.max(16, Math.round(W * scale)), EH = Math.max(16, Math.round(H * scale));
   const dataUrls = [];
-  const total = await captureFramesForPlan(W, H, function(cv, idx, tf, name) {
+  const total = await captureFramesForPlan(EW, EH, function(cv, idx, tf, name) {
     const dataUrl = cv.toDataURL('image/jpeg', jpegQ);
     dataUrls.push(dataUrl);
-    E.rdProg.style.width = Math.round((idx + 1) / tf * 100) + '%';
-    E.rdStatus.textContent = 'Capturing ' + name + ' — ' + (idx + 1) + '/' + tf + ' · ' + tf + ' frames / 24 fps = ' + Math.round(tf / 24) + ' s total';
+    rdSetStatus('Capturing ' + name + ' — ' + (idx + 1) + '/' + tf + ' at ' + EW + 'x' + EH + ' · ' + tf + ' frames / 24 fps = ' + Math.round(tf / 24) + ' s total', (idx + 1) / tf);
   });
   if (!total || !dataUrls.length) { toast('Nothing to render'); return; }
-  E.rdStatus.textContent = 'Encoding audio slices (1/24 s pieces)…';
-  const audioChunks = await buildAudioSlices(buildRenderPlan(), 24, function (t) { E.rdStatus.textContent = t; });
+  const audioChunks = await buildAudioSlices(buildRenderPlan(), 24, function (t, f2) { rdSetStatus(t == null ? 'Encoding audio slices (1/24 s pieces)…' : t, f2); });
   const audioMeta = audioChunks ? audioChunks.map(function (c) { return c ? 'data:audio/wav;base64,' + u8ToBase64(c) : null; }) : null;
   if (audioMeta) E.rdProg.style.width = '99%';
-  const playerHtml = buildHLSISMPlayer(dataUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), showMetro: !!S.showMetro, audio: audioMeta ? (function (aset) { return { mode: 'data', chunks: audioMeta, preMs: aset.preMs, postMs: aset.postMs, acMs: aset.antiClickMs, loopMs: aset.loopOverlapMs, foMs: aset.fadeOutMs }; })(audioSplice()) : null });
-  const blob = new Blob([playerHtml], { type: 'text/html' });
+  const playerHtml = buildHLSISMPlayer(dataUrls, { fps: 24, title: S.project.title, generated: new Date().toISOString(), debug: S.debugCtl ? debugSnapshot() : null, audio: audioMeta ? (function (aset) { return { mode: 'data', chunks: audioMeta, preMs: aset.preMs, postMs: aset.postMs, acMs: aset.antiClickMs, loopMs: aset.loopOverlapMs, foMs: aset.fadeOutMs }; })(audioSplice()) : null });
+  const blob = new Blob(playerHtml, { type: 'text/html' });
   const name = (S.project.title || 'render').replace(/[^\w\-]+/g, '_') + '.html';
   await saveOrDownload(name, blob, false);
-  E.rdStatus.textContent = 'Done: ' + name + ' (' + (blob.size / 1048576).toFixed(2) + ' MB, ' + dataUrls.length + ' frames' + (audioMeta ? ', audio embedded' : '') + ')';
+  rdSetStatus('Done: ' + name + ' (' + (blob.size / 1048576).toFixed(2) + ' MB, ' + dataUrls.length + ' frames' + (audioMeta ? ', audio embedded' : '') + ')', 1);
   toast('HTML rendered: ' + name);
 }
 const PLAYER_JS = `
@@ -3219,14 +3847,20 @@ var ld = document.getElementById('loading'); if (ld) ld.style.display = 'none';
 var jr = document.getElementById('jsreq'); if (jr) jr.style.display = 'none';
 var VIDEO = M.video || null;             // base64 data URI for legacy video packages
 var frames = M.frames || [];
+var useMp4 = (M.codec === 'hlsismp');
 var FPS = M.fps || 24;
+var frameTotal = M.frameCount || frames.length;
 var showMs = VIDEO ? Math.round((M.videoSec || 0) * 1000)
-: (frames.length ? Math.round(frames.length * 1000 / FPS) : 60000);
+: (frameTotal ? Math.round(frameTotal * 1000 / FPS) : 60000);
 var showSec = showMs / 1000;
 var bpm = (M.project && M.project.bpm) || 120;
 var anchor = (M.project && M.project.anchor) || 'utc-minute';
 var timeSrc = (M.project && M.project.timeSrc) || 'auto';
 var slotSec = 0, slotsPerMin = 0, periodMs = 0;
+/* Recomputed live when the debug panel tweaks anchor; kept as a function
+   so the controllers can re-schedule on the fly. */
+function recomputeSchedule(){
+slotSec = 0; slotsPerMin = 0; periodMs = 0;
 if (anchor === 'utc-second') {
 if (showSec <= 50) {
 slotSec = Math.max(1, Math.ceil(showSec));
@@ -3242,6 +3876,8 @@ slotsPerMin = Math.max(1, Math.floor(60 / slotSec));
 periodMs = Math.ceil(showSec / 60) * 60000;
 }
 }
+}
+recomputeSchedule();
 var serverOffset = 0, wallBase = Date.now(), perfBase = performance.now();
 var clockSynced = false;
 var netFailed = false;
@@ -3388,6 +4024,51 @@ vidEl.style.display = 'block';
 vidEl.src = VIDEO;
 vidEl.addEventListener('loadedmetadata', function(){ loaded = 1; });
 vidEl.addEventListener('error', function(){ failed = 1; });
+} else if (useMp4) {
+/* HLSISM MP4 package: frames[] = seg/seg_NNNN.mp4 — one video-only
+   H.264 segment per second (24 frames). A pool of 3 muted <video> elements
+   rotates per second; the controller starts each segment at its exact
+   show-second and nudges currentTime on drift. Audio is NOT in the segment:
+   it comes from audio/frame_NNNN.mp4 slices through the same
+   ism-audio-timestretcher Web Audio path as .hlsism. */
+imgEl.style.display = 'none';
+var segEls = [], segReady = [], shownSec = -1;
+function segStyle(v){ v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#000;visibility:hidden;opacity:0;transition:opacity .12s linear'; }
+for (var sk = 0; sk < 3; sk++) {
+var sv = document.createElement('video');
+sv.muted = true; sv.playsInline = true; sv.setAttribute('playsinline',''); sv.preload = 'auto';
+segStyle(sv);
+sv.addEventListener('canplaythrough', function(){ var el = this; if (el.__sec != null && el.__sec >= 0) segReady[el.__sec] = el; });
+sv.addEventListener('error', function(){ var el = this; if (el.__sec != null && el.__sec >= 0) { if (segReady[el.__sec] === el) delete segReady[el.__sec]; el.__sec = -2; } });
+document.body.appendChild(sv);
+segEls.push(sv);
+}
+function loadSegInto(sec, el){
+if (sec < 0 || sec >= frames.length) return;
+if (el.__sec === sec) return;
+el.__sec = sec;
+el.style.visibility = 'hidden';
+el.src = frames[sec];
+el.load();
+}
+function segEl(sec){ return segEls[sec % 3]; }
+function segLoad(sec){ loadSegInto(sec, segEl(sec)); }
+var segPreloadI = 0;
+function segOne(){
+if (segPreloadI >= frames.length || segPreloadI >= 3) return;
+loadSegInto(segPreloadI, segEls[segPreloadI % 3]);
+segPreloadI++;
+segOne();
+}
+function startPreload(){
+if (window.__pbStreamDone) { segOne(); return; }
+var g = setInterval(function(){
+if (window.__pbStreamDone) { clearInterval(g); segOne(); }
+}, 50);
+}
+startPreload();
+try { window.__segState = function(){ return { segments: frames.length, ready: segReady.filter(function(x){ return !!x; }).length, current: shownSec, els: segEls.map(function(v){ return { sec: v.__sec, readyState: v.readyState, t: v.currentTime, paused: v.paused }; }) }; }; } catch(e){}
+
 } else {
 imgEl.style.display = 'block';
 var i = 0;
@@ -3422,13 +4103,52 @@ if (Math.abs(drift) > 0.25) { try { vidEl.currentTime = target; } catch(e){} }
 if (vidEl.paused) vidEl.play().catch(function(){});
 return;
 }
+if (useMp4) {
+var sec = Math.min(frames.length - 1, Math.floor(tInShow));
+var el = segReady[sec];
+if (!el) {
+var cand = segEl(sec);
+if (cand.__sec === sec && cand.readyState >= 3) { segReady[sec] = el = cand; }
+}
+if (!el || el.__sec !== sec) { segLoad(sec); shown = idx; return; }
+if (sec !== shownSec) {
+var prev = (shownSec >= 0) ? segEl(shownSec) : null;
+shownSec = sec;
+el.style.visibility = 'visible';
+el.style.opacity = '0';
+try { void el.offsetWidth; } catch(e9){}
+el.style.opacity = '1';
+if (prev && prev !== el) setTimeout(function(){ prev.style.visibility = 'hidden'; }, 140);
+var pos = Math.max(0, tInShow - sec);
+try { el.currentTime = pos; } catch(e2){}
+var pr = el.play(); if (pr && pr.catch) pr.catch(function(){});
+segLoad(sec + 1);
+setTimeout(function(){ segLoad(sec + 2); }, 160);
+}
+if (el.readyState >= 2) {
+var dr = el.currentTime - (tInShow - sec);
+if (dr > 0.12 || dr < -0.12) { try { el.currentTime = Math.max(0, tInShow - sec); } catch(e3){} }
+}
+shown = idx;
+return;
+}
 if (idx === shown) return;
 var im = imgs[idx];
 if (!im) return;
 shown = idx;
 imgEl.src = im.src;
 }
-function setBlack(){ if (!useVideo) { if (shown !== -2) { shown = -2; imgEl.src = BLACK; } } else { vidEl.pause(); } }
+function setBlack(){
+if (useMp4) {
+if (shown !== -2) {
+shown = -2;
+shownSec = -1;
+for (var k4 = 0; k4 < segEls.length; k4++) { segEls[k4].pause(); segEls[k4].style.visibility = 'hidden'; }
+}
+return;
+}
+if (!useVideo) { if (shown !== -2) { shown = -2; imgEl.src = BLACK; } } else { vidEl.pause(); }
+}
 function fmtClock(ms){
 var fr = Math.floor(ms / 1000 * FPS);
 var s = Math.floor(fr / FPS), f = fr % FPS;
@@ -3442,10 +4162,10 @@ function tryFull(){ if (document.fullscreenElement || isStandalone()) return; va
 setTimeout(tryFull, 400);
 document.addEventListener('touchstart', function(){ tryFull(); }, {passive:true});
 var hideT = null;
-var gearEl = document.getElementById('gear'), setPanel = document.getElementById('setPanel'), optMetro = document.getElementById('optMetro'), optAudio = document.getElementById('optAudio'), optCd = document.getElementById('optCd');
-if (M && M.showMetro) { var metroRowEl = document.getElementById('metroRow'); if (metroRowEl) metroRowEl.style.display = ''; }
+if (M && M.debug) { try { document.body.classList.add('debug'); } catch(e){} }
+var gearEl = document.getElementById('gear'), setPanel = document.getElementById('setPanel'), sndBtn = document.getElementById('sndBtn'), optCd = document.getElementById('optCd');
 var showCd = optCd ? optCd.checked : false;
-function poke(){ var ste = document.getElementById('st'); if (ste) ste.classList.remove('hidden'); if (gearEl) gearEl.classList.remove('hidden'); if (hideT) clearTimeout(hideT); hideT = setTimeout(function(){ if (ste) ste.classList.add('hidden'); if (gearEl) gearEl.classList.add('hidden'); if (setPanel) setPanel.style.display = 'none'; }, 3000); }
+function poke(){ var ste = document.getElementById('st'); if (ste) ste.classList.remove('hidden'); if (gearEl) gearEl.classList.remove('hidden'); if (sndBtn) sndBtn.classList.remove('hidden'); if (hideT) clearTimeout(hideT); hideT = setTimeout(function(){ if (ste) ste.classList.add('hidden'); if (gearEl) gearEl.classList.add('hidden'); if (sndBtn) sndBtn.classList.add('hidden'); if (setPanel) setPanel.style.display = 'none'; }, 3000); }
 ['mousemove','touchstart','keydown'].forEach(function(ev){ document.addEventListener(ev, poke, {passive:true}); });
 poke();
 var ac = null, muted = true, audioOn = false;
@@ -3459,10 +4179,54 @@ setPanel.style.display = 'none';
 }
 document.addEventListener('click', hidePanelOutside);
 document.addEventListener('touchstart', hidePanelOutside, { passive: true });
-if (optMetro) optMetro.addEventListener('change', function(){ if (optMetro.checked) { ensureAudio(); muted = false; } else { muted = true; } poke(); });
 if (optCd) optCd.addEventListener('change', function(){ showCd = optCd.checked; poke(); });
-if (optAudio) optAudio.addEventListener('click', function(e){ e.stopPropagation(); audioOn = !audioOn; if (audioOn) { ensureAudio(); audioBase = -1; }
- if (optAudio) optAudio.innerHTML = audioOn ? '&#x1F50A; audio — on' : '&#x1F507; audio — off'; poke(); });
+/* Sound toggle lives on the main screen (not in settings): one big icon,
+   two states (muted/unmuted). Click switches, auto-hides with the rest. */
+if (sndBtn) sndBtn.addEventListener('click', function(e){ e.stopPropagation(); audioOn = !audioOn; if (audioOn) { ensureAudio(); audioBase = -1; }
+  sndBtn.innerHTML = audioOn ? '&#x1F50A;' : '&#x1F507;'; poke(); });
+/* ---------- debug controllers: only present when the editor rendered
+   with Edit → Preferences → "Add debug controllers to rendered files".
+   Shows the render-time values as defaults; every row has a Rst button
+   returning to that default; changes apply live (schedule, clock source,
+   timestretcher splice; in the .hlsismp MP4 package the slices are
+   AAC-in-MP4 and the same rows apply live. ---------- */
+if (M && M.debug) (function(){
+var D = M.debug, DP = D.project || {}, DS = D.splice || {};
+var wrap = document.getElementById('dbgWrap');
+if (!wrap) return;
+wrap.style.display = 'block';
+function mk(tag, attrs){ var e = document.createElement(tag); if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+function row(label, input, def, apply){
+var r = mk('div', {class:'dbg-row'});
+var lb = mk('span'); lb.textContent = label;
+var rst = mk('button', {type:'button',class:'dbg-rst'}); rst.textContent = 'Rst';
+function set(v){ if (input.type === 'checkbox') input.checked = !!v; else input.value = v; }
+set(def);
+input.addEventListener('change', function(){ apply(input.type === 'checkbox' ? input.checked : (input.tagName === 'SELECT' ? input.value : parseFloat(input.value))); });
+rst.addEventListener('click', function(){ set(def); apply(def); });
+r.appendChild(lb); r.appendChild(input); r.appendChild(rst);
+wrap.appendChild(r);
+}
+function sel(pairs, def){
+var sEl = mk('select');
+pairs.forEach(function(o){ var op = mk('option', {value:o[0]}); op.textContent = o[1]; sEl.appendChild(op); });
+sEl.value = def; return sEl;
+}
+var t1 = mk('div', {class:'dbg-title'}); t1.textContent = 'DEBUG — PROJECT'; wrap.appendChild(t1);
+row('metronome click', mk('input', {type:'checkbox'}), false, function(v){ if (v) { ensureAudio(); muted = false; } else muted = true; });
+row('BPM', mk('input', {type:'number',min:'20',max:'300',step:'1'}), DP.bpm || 120, function(v){ bpm = Math.max(20, Math.min(400, v || 120)); metro.spb = 60 / bpm; metro.next = 0; });
+row('timeline mode', sel([['seconds','seconds'],['beats','beats']], DP.timeMode || 'seconds'), DP.timeMode || 'seconds', function(){});
+row('snap to beat grid', mk('input', {type:'checkbox'}), !!DP.snapBeats, function(){});
+row('loop anchor', sel([['utc-minute','UTC minute boundary'],['utc-second','UTC second boundary'],['local','local player start']], DP.anchor || 'utc-minute'), DP.anchor || 'utc-minute', function(v){ anchor = v; recomputeSchedule(); metro.next = 0; });
+row('sync source', sel([['auto','auto (time.now → OS clock)'],['os','OS clock only'],['net','time.now only']], DP.timeSrc || 'auto'), DP.timeSrc || 'auto', function(v){ timeSrc = v; if (v === 'os') { clockSynced = true; } else { try { syncClock(); } catch(e){} } });
+row('re-sync interval (s)', mk('input', {type:'number',min:'2',max:'120',step:'1'}), DP.syncSec || 16, function(v){ syncSec = Math.max(2, Math.min(600, v || 16)); });
+var t2 = mk('div', {class:'dbg-title'}); t2.textContent = 'AUDIO SPLICE'; wrap.appendChild(t2);
+row('pre offset (ms)', mk('input', {type:'number',min:'0',step:'0.1'}), DS.preMs != null ? DS.preMs : 15, function(v){ TS_PRE = Math.max(0, v || 0) / 1000; });
+row('post offset (ms)', mk('input', {type:'number',min:'0',step:'0.1'}), DS.postMs != null ? DS.postMs : 0, function(){});
+row('anti-click fade (ms)', mk('input', {type:'number',min:'0.1',step:'0.1'}), DS.antiClickMs != null ? DS.antiClickMs : 7.5, function(v){ TS_AC = Math.max(0.1, v || 1.5) / 1000; });
+row('loop next-pass offset (ms)', mk('input', {type:'number',min:'0.1',step:'0.1'}), DS.loopOverlapMs != null ? DS.loopOverlapMs : 3, function(){});
+row('outgoing fade-out (ms)', mk('input', {type:'number',min:'0.1',step:'0.1'}), DS.fadeOutMs != null ? DS.fadeOutMs : 3, function(){});
+})();
 function ensureAudio(){
 if (ac && ac.state === 'closed') ac = null;
 if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} }
@@ -3540,7 +4304,7 @@ if (uri.substr(0, 5) === 'data:') {
 return fetch(uri).then(function(r){ return r.arrayBuffer(); });
 }
 function loadBuf(f){
-if (f == null || f < 0) return;
+if (f == null || f < 0 || f >= frameTotal) return;
 if (audioDecoded[f] || audioPending[f]) return;
 var uri = audioUri(f); if (!uri) return;
 audioPending[f] = true;
@@ -3596,7 +4360,7 @@ else base = (utc + (periodMs - pos)) / 1000;
 } else { return; }
 if (base !== audioBase) { audioBase = base; audioNextF = 0; }
 if (!inShow) return;
-var totalF = frames.length, guard = 0;
+var totalF = frameTotal, guard = 0;
 while (guard++ < 96) {
 var f = audioNextF;
 if (f >= totalF) { audioNextF = 0; break; }
@@ -3612,6 +4376,7 @@ var st = document.getElementById('st'), cd = document.getElementById('cd'), cdn 
 var spEl = document.getElementById('syncspin');
 var ver = (M.app || 'ism-hls-web-editor') + ' v' + (M.version || '') + ' — ' + (M.title || '');
 function bufState(){
+if (useMp4) { var r = 0; for (var q = 0; q < segReady.length; q++) if (segReady[q]) r++; var need = Math.min(frames.length, 3); return r < need ? 'buffering segments ' + r + ' / ' + need : ''; }
 if (useVideo) return loaded ? '' : (failed ? 'video FAILED to load' : 'buffering video…');
 return loaded < frames.length ? 'buffering ' + loaded + ' / ' + frames.length + (failed ? ' (' + failed + ' failed)' : '') : '';
 }
@@ -3643,9 +4408,9 @@ else nextStartSec = (Math.floor(utcSec * 1000 / periodMs) + 1) * (periodMs / 100
 }
 if (inShow) {
 cd.style.display = 'none';
-var idx = Math.min(frames.length - 1, Math.floor(tInShow * FPS));
+var idx = useMp4 ? Math.min(frames.length - 1, Math.floor(tInShow)) : Math.min(frames.length - 1, Math.floor(tInShow * FPS));
 drawFrame(idx, tInShow);
-st.textContent = (useVideo ? 'video' : 'frame ' + idx + ' / ' + frames.length) + '  ' + FPS + ' fps\\n' +
+st.textContent = (useVideo ? 'video' : useMp4 ? 'segment ' : 'frame ') + (useVideo ? '' : (idx + 1) + ' / ' + frames.length) + '  ' + FPS + ' fps\\n' +
 fmtClock(tInShow * 1000) + '\\n' + bufState() + (bufState() ? '\\n' : '') +
 'UTC ' + new Date(utc).toISOString().substr(11, 8) + (audioOn ? '  ·  \uD83D\uDD0A audio' : '') + '\\n' + ver;
 } else {
@@ -3685,18 +4450,25 @@ function buildHLSISMPlayer(frames, meta) {
     createdAt: meta.generated || new Date().toISOString(),
     fps: meta.fps || 24,
     title: meta.title || 'HLS(ISM) render',
-    total: frames.length,
+    total: meta.frameCount || frames.length,
     project: { title: meta.title || 'HLS(ISM) render', bpm: (S.project && S.project.bpm) || 120, anchor: (S.project && S.project.anchor) || 'utc-minute', timeSrc: (S.project && S.project.timeSrc) || 'auto', syncSec: (S.project && S.project.timeMode === 'beats') ? Math.max(1, Math.round(((S.project.syncBars || 2) * 240 / ((S.project && S.project.bpm) || 120)) * 10) / 10) : ((S.project && S.project.syncSec) || 16) },
     frames: frames,
+    codec: meta.codec || 'hlsism',
+    scale: meta.scale || 100,
+    frameCount: meta.frameCount || frames.length,
+    width: meta.width || 0,
+    height: meta.height || 0,
     audio: meta.audio || null,
-    showMetro: !!meta.showMetro
+    showMetro: !!meta.showMetro,
+    debug: meta.debug || null
   };
-  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  const jsonParts = buildPlayerJsonParts(data);
   const generated = meta.generated || new Date().toISOString();
   const header =
 '<!--\n' +
-'Generated at ' + generated + ' by ism-hls-web-editor v' + APP.version + ' — HLS(ISM) render / frame player.\n' +
+'Generated at ' + generated + ' by ' + APP.name + ' v' + APP.version + ' — HLS(ISM) render / frame player.\n' +
 'Part of the HeadLighterSYNC (HLS(ISM)) toolset.\n' +
+(meta.codec === 'hlsismp' ? 'Codec: HLSISM MP4 package — video-only H.264 segments (24 frames per seg/seg_NNNN.mp4) plus AAC-in-mp4 timestretcher audio slices; audio uses the same ism-audio-timestretcher Web Audio path as the HLSISM package.\n' : '') +
 'No dependencies, no build step. Works offline from file:// or USB.\n' +
 (function () {
   var anchorNames = { 'utc-minute': 'UTC minute boundary', 'utc-second': 'UTC second boundary', 'local': 'local player start' };
@@ -3713,7 +4485,7 @@ function buildHLSISMPlayer(frames, meta) {
     ' ms · outgoing fade-out length ' + aset.fadeOutMs + ' ms\n';
 })() +
 '-->\n';
-  return '<!DOCTYPE html>\n' + header +
+  const preHtml = '<!DOCTYPE html>\n' + header +
 '<html lang="en">\n' +
 '<head>\n' +
 '<meta charset="UTF-8">\n' +
@@ -3730,11 +4502,21 @@ function buildHLSISMPlayer(frames, meta) {
 '#st{transition:opacity .35s}\n' +
 '#st.hidden{opacity:0}\n' +
 '#gear{position:fixed;right:8px;top:8px;width:30px;height:30px;border-radius:8px;background:rgba(0,0,0,.55);border:1px solid #2f3546;color:#8b93a7;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:6;user-select:none;transition:opacity .35s}\n' +
-'#gear.hidden{opacity:0;pointer-events:none}\n' +
+'#sndBtn{position:fixed;right:8px;top:8px;width:48px;height:48px;border-radius:10px;background:rgba(0,0,0,.55);border:1px solid #2f3546;color:#8b93a7;font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:6;user-select:none;transition:opacity .35s}\n' +
+'body.debug #gear{top:8px}\n' +
+'body.debug #sndBtn{top:58px}\n' +
+'body.debug #setPanel{top:112px}\n' +
+'#gear.hidden,#sndBtn.hidden{opacity:0;pointer-events:none}\n' +
 '#setPanel{position:fixed;right:8px;top:44px;background:rgba(10,13,19,.94);border:1px solid #2f3546;border-radius:10px;padding:10px 12px;color:#e7eaf2;font:13px system-ui,sans-serif;z-index:6;min-width:200px}\n' +
 '#setPanel .sp-title{font-size:10px;color:#8b93a7;letter-spacing:.25em;margin-bottom:6px}\n' +
 '#setPanel label{display:flex;gap:8px;align-items:center;margin:6px 0;cursor:pointer}\n' +
 '#setPanel button{width:100%;margin-top:6px;background:#1a1e27;border:1px solid #2f3546;color:#e7eaf2;border-radius:8px;padding:6px 8px;cursor:pointer;font-size:13px;display:flex;gap:8px;align-items:center;justify-content:center}\n' +
+'#dbgWrap{border-top:1px solid #2f3546;margin-top:8px;padding-top:4px}\n' +
+'#dbgWrap .dbg-title{font-size:10px;color:#f5a623;letter-spacing:.2em;margin:6px 0 2px}\n' +
+'#dbgWrap .dbg-row{display:flex;gap:6px;align-items:center;margin:4px 0;font-size:12px}\n' +
+'#dbgWrap .dbg-row>span{flex:1;color:#b9c0d0}\n' +
+'#dbgWrap .dbg-row input[type=number],#dbgWrap .dbg-row select{width:80px;background:#1a1e27;border:1px solid #2f3546;color:#e7eaf2;border-radius:6px;padding:2px 4px;font-size:12px}\n' +
+'#dbgWrap .dbg-rst{width:auto!important;margin:0!important;padding:2px 6px!important;font-size:11px!important;flex:none!important}\n' +
 '#cd{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;color:#fff;text-shadow:0 0 30px #2090fe;pointer-events:none;z-index:4}\n' +
 '#cdn{font:700 clamp(5rem,26vw,14rem) monospace}\n' +
 '#cdl{font:1rem monospace;color:#4de3e3;letter-spacing:.35em;margin-top:1rem}\n' +
@@ -3762,12 +4544,12 @@ function buildHLSISMPlayer(frames, meta) {
 '<script>window.__pbWatch=setInterval(function(){if(window.__pbBooted){clearInterval(window.__pbWatch);return;}if(window.__pbStream&&!window.__pbStreamDone)return;if(document.readyState!=="loading"){var l=document.getElementById("loading"),j=document.getElementById("jsreq");if(l)l.style.display="none";if(j)j.style.display="block";clearInterval(window.__pbWatch);}},2000);</' + 'script>\n' +
 '<img id="v" alt="" style="display:none"><video id="mv" muted playsinline style="display:none"></video>\n' +
 '<div id="st"></div>\n' +
-'<div id="gear" class="hidden" title="Settings">⚙</div>\n' +
+(meta.debug ? '<div id="gear" class="hidden" title="Settings">⚙</div>\n' : '') +
+'<div id="sndBtn" class="hidden" title="Sound on/off">&#x1F507;</div>\n' +
 '<div id="setPanel" style="display:none">\n' +
 '<div class="sp-title">SETTINGS</div>\n' +
-'<label id="metroRow" style="display:none"><input type="checkbox" id="optMetro"> metronome click</label>\n' +
 '<label><input type="checkbox" id="optCd"> countdown before next screening</label>\n' +
-'<button type="button" id="optAudio" title="Audio output (coming soon)">&#x1F507; audio — off</button>\n' +
+'<div id="dbgWrap"></div>\n' +
 '</div>\n' +
 '<div id="cd"><div id="cdn"></div></div>\n' +
 /* Boot loader: fetch our own URL, then window.stop() as soon as the first
@@ -3822,10 +4604,56 @@ function buildHLSISMPlayer(frames, meta) {
 PLAYER_JS +
 '\n}\n' +
 '<\/script>\n' +
-'<!--PBDATA-->' + chunkScripts(json) + '<!--/PBDATA-->\n' +
+'<!--PBDATA-->';
+const postHtml = '<!--/PBDATA-->\n' +
 '<script>if(!window.__pbBooted){try{__pbPlayer(JSON.parse(Array.prototype.map.call(document.querySelectorAll("script[data-chunk]"),function(s){return s.textContent;}).join("")))}catch(e){}}<\/script>\n' +
 '</body>\n' +
 '</html>\n';
+  return [preHtml].concat(chunkScriptsParts(jsonParts), [postHtml]);
+}
+
+/* Serialize the player data object to JSON as an ARRAY of string parts.
+   One ~500 MB JSON.stringify dies with RangeError: Invalid string length,
+   so the audio chunk list (the huge part) is emitted in bounded pieces
+   (~32 MB each); every other field is small and goes in the head part. */
+function buildPlayerJsonParts(data) {
+  const head = JSON.stringify(Object.assign({}, data, { audio: null })).replace(/</g, '\\u003c');
+  const parts = [head.substring(0, head.length - 1) + ',"audio":'];
+  const a = data.audio;
+  if (a && a.mode === 'data' && Array.isArray(a.chunks)) {
+    parts.push('{"mode":"data","chunks":[');
+    let cur = '';
+    const ch = a.chunks;
+    for (let i = 0; i < ch.length; i++) {
+      cur += (i ? ',' : '') + (ch[i] == null ? 'null' : '"' + ch[i] + '"');
+      if (cur.length > 32 * 1024 * 1024) { parts.push(cur); cur = ''; }
+    }
+    parts.push(cur + '],"preMs":' + JSON.stringify(a.preMs) + ',"postMs":' + JSON.stringify(a.postMs) +
+      ',"acMs":' + JSON.stringify(a.acMs) + ',"loopMs":' + JSON.stringify(a.loopMs) + ',"foMs":' + JSON.stringify(a.foMs) + '}}');
+  } else {
+    parts.push(JSON.stringify(a) + '}');
+  }
+  return parts;
+}
+/* Wrap an array of JSON string parts into 1 MB data-chunk script blocks,
+   itself returned as an array of strings (never one concatenated string). */
+function chunkScriptsParts(parts) {
+  const CH = 1024 * 1024;
+  const out = [];
+  let buf = '';
+  const flush = function() { out.push('<script type="application/json" data-chunk>' + buf + '</' + 'script><script>0</' + 'script>'); buf = ''; };
+  for (let pi = 0; pi < parts.length; pi++) {
+    const p = parts[pi];
+    let off = 0;
+    while (off < p.length) {
+      const take = Math.min(CH - buf.length, p.length - off);
+      buf += p.slice(off, off + take);
+      off += take;
+      if (buf.length >= CH) flush();
+    }
+  }
+  if (buf.length) flush();
+  return out;
 }
 
 
@@ -4148,7 +4976,7 @@ function handleCommand(cmd, el) {
     case 'save': saveProject(false); break;
     case 'saveAs': saveProject(true); break;
     case 'renderDialogHlsism': openRenderDialog('html'); break;
-    case 'renderDialogVideo': openRenderDialog('apng'); break;
+    case 'renderDialogVideo': openRenderDialog('hlsismp'); break;
     case 'quit': closeProject(); break;
     case 'selectAllPl':
       S.selected.clear();
@@ -4336,14 +5164,24 @@ function wireUI() {
   E.mVol.addEventListener('input', function() {
     setVolume(parseInt(E.mVol.value, 10) / 100);
   });
-  if (E.mShowMetro) E.mShowMetro.addEventListener('change', function() {
-    S.showMetro = !!E.mShowMetro.checked;
+  if (E.mDebugCtl) E.mDebugCtl.addEventListener('change', function() {
+    S.debugCtl = !!E.mDebugCtl.checked;
     scheduleLSSave();
   });
   if (E.mRenderQ) E.mRenderQ.addEventListener('input', function() {
     var q = parseInt(E.mRenderQ.value, 10);
-    S.renderQ = clamp(isNaN(q) ? 50 : q, 0, 100);
+    S.renderQ = clamp(isNaN(q) ? 100 : q, 0, 100);
     if (E.mRenderQVal) E.mRenderQVal.textContent = S.renderQ + '%';
+    scheduleLSSave();
+  });
+  if (E.mRenderScale) E.mRenderScale.addEventListener('input', function() {
+    var q2 = parseInt(E.mRenderScale.value, 10);
+    S.renderScale = clamp(isNaN(q2) ? 100 : q2, 10, 100);
+    if (E.mRenderScaleVal) E.mRenderScaleVal.textContent = S.renderScale + '%';
+    scheduleLSSave();
+  });
+  if (E.mFfmpegApi) E.mFfmpegApi.addEventListener('input', function() {
+    S.ffmpegApi = E.mFfmpegApi.value.trim();
     scheduleLSSave();
   });
   /* file open */
@@ -4378,34 +5216,81 @@ function wireUI() {
     if (files && files.length) ingestFiles(files);
   });
   /* modal backdrops */
-  E.modal.addEventListener('click', function(e) { if (e.target === E.modal) closeModal(); });
+  E.modal._downInside = false;
+  function trackModalDown(e) { E.modal._downInside = e.target !== E.modal; }
+  E.modal.addEventListener('pointerdown', trackModalDown);
+  E.modal.addEventListener('mousedown', trackModalDown);
+  E.modal.addEventListener('touchstart', trackModalDown, { passive: true });
+  E.modal.addEventListener('click', function(e) {
+    if (e.target === E.modal && !E.modal._downInside) closeModal();
+    E.modal._downInside = false;
+  });
   E.renderModal.addEventListener('click', function(e) { if (e.target === E.renderModal) closeRenderDialog(); });
   /* render start */
   if (E.rdQuality) E.rdQuality.addEventListener('input', function() {
     E.rdQVal.textContent = E.rdQuality.value + '%' + (E.rdQuality.value === '100' ? ' (best, as before)' : '');
   });
+  if (E.rdScale) E.rdScale.addEventListener('input', function() {
+    if (E.rdScaleVal) E.rdScaleVal.textContent = E.rdScale.value + '%';
+  });
+  /* Pre-flight check for the HLSISMP format: the FFmpeg API must be
+     configured AND answering, otherwise the render would waste an hour
+     capturing frames and only then fall back to the intermediate package.
+     Returns true when the API is usable. */
+  async function checkFfmpegApi() {
+    const api = String(S.ffmpegApi || '').trim();
+    if (!api) {
+      alert('FFmpeg API service URL is not set.\n\nOpen Edit → Preferences and set the FFmpeg API address (host:port), then start the render again.');
+      return false;
+    }
+    rdSetStatus('Checking FFmpeg API (' + api + ')…', null);
+    let err = null;
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(function() { ctl.abort(); }, 5000);
+      const r = await fetch('http://' + api.replace(/^https?:\/\//, '') + '/health', { cache: 'no-store', signal: ctl.signal });
+      clearTimeout(to);
+      if (!r.ok) err = 'HTTP ' + r.status;
+    } catch (e) {
+      err = (e && e.name === 'AbortError') ? 'timeout after 5 s' : (e && e.message ? e.message : String(e));
+    }
+    if (err) {
+      alert('FFmpeg API is not available at ' + api + '\n(' + err + ')\n\nThe HLSISM MP4 package render is blocked until the API is reachable — otherwise the result would silently be the intermediate package (JPEG + WAV) instead of MP4 segments.\n\nStart the API (tools/ffmpeg-api.py) or fix the address in Edit → Preferences, then try again.');
+      rdSetStatus('FFmpeg API unreachable — render not started', null);
+      return false;
+    }
+    return true;
+  }
   E.rdStart.addEventListener('click', async function() {
     if (S.rendering) return;
+    const fmt = E.rdFormat.value;
+    if (fmt === 'hlsismp' && !(await checkFfmpegApi())) return;
     S.rendering = true;
     E.rdStart.disabled = true;
     E.rdProgWrap.style.display = 'block';
     E.rdProg.style.width = '0%';
-    E.rdStatus.textContent = 'Preparing…';
-    const fmt = E.rdFormat.value;
+    rdT0 = Date.now(); rdFrac = null; rdFmt = fmt; rdFramesExpected = 0;
+    rdSetStatus('Preparing…', null);
     const parts = E.rdRes.value.split('x');
     const W = parseInt(parts[0], 10) || 1280;
     const H = parseInt(parts[1], 10) || 720;
     const Q = clamp(parseInt(E.rdQuality.value, 10), 0, 100);
+    let renderOk = false;
     try {
       if (fmt === 'apng') await renderAPNG(W, H, Q);
       else if (fmt === 'gif') await renderGIF(W, H, Q);
       else if (fmt === 'mp4') await renderMP4(W, H, Q);
       else if (fmt === 'hlsism') await renderHLSISM(W, H, Q);
+      else if (fmt === 'hlsismp') await renderHLSISMP(W, H, Q);
       else if (fmt === 'html') await renderHTML(W, H, Q);
+      renderOk = true;
     } catch (err) {
       console.error(err);
       toast('Render failed: ' + (err && err.message ? err.message : err), 5000);
     } finally {
+      if (renderOk && rdFramesExpected > 0 && rdT0) {
+        rdSaveStat({ t: Date.now(), fmt: fmt, frames: rdFramesExpected, ms: Date.now() - rdT0, scale: parseInt(E.rdScale && E.rdScale.value, 10) || 100 });
+      }
       S.rendering = false;
       E.rdStart.disabled = false;
     }
@@ -4500,12 +5385,18 @@ async function restoreState() {
       });
     }
   }
+  if (raw.projectName) S.projectName = String(raw.projectName);
   S.savePath = raw.savePath || '';
   if (raw.volume != null) S.volume = clamp(raw.volume, 0, 1);
-  if (raw.renderQ != null) { var rq = parseInt(raw.renderQ, 10); S.renderQ = clamp(isNaN(rq) ? 50 : rq, 0, 100); }
+  if (raw.renderQ != null) { var rq = parseInt(raw.renderQ, 10); S.renderQ = clamp(isNaN(rq) ? 100 : rq, 0, 100); }
   if (E.mRenderQ) E.mRenderQ.value = String(S.renderQ);
-  S.showMetro = !!raw.showMetro;
-  if (E.mShowMetro) E.mShowMetro.checked = S.showMetro;
+  if (raw.renderScale != null) { var rs2 = parseInt(raw.renderScale, 10); S.renderScale = clamp(isNaN(rs2) ? 100 : rs2, 10, 100); }
+  if (E.mRenderScale) E.mRenderScale.value = String(S.renderScale);
+  if (E.mRenderScaleVal) E.mRenderScaleVal.textContent = S.renderScale + '%';
+  if (raw.ffmpegApi != null) S.ffmpegApi = String(raw.ffmpegApi || '').trim();
+  if (E.mFfmpegApi) E.mFfmpegApi.value = S.ffmpegApi;
+  S.debugCtl = !!raw.debugCtl;
+  if (E.mDebugCtl) E.mDebugCtl.checked = S.debugCtl;
   if (E.mRenderQVal) E.mRenderQVal.textContent = S.renderQ + '%';
   S.muted = !!raw.muted;
   if (raw.panels) {
